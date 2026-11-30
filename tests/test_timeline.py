@@ -418,3 +418,92 @@ def test_a_track_whose_items_are_all_wrong_keeps_its_first_reason() -> None:
         TrackId.SPEECH
     ]
     assert NO_RESULT in track.status and "시간이 잘못된 항목 1건" in track.status
+
+
+# ---------- 막대 중심 표시와 키보드 탐색 ----------
+
+
+def _labels(widget: AnalysisTimeline, track_id: TrackId) -> list[str]:
+    row = [t.id for t in widget.canvas.tracks].index(track_id)
+    return [widget.canvas.bar_label(row, s) for s in widget.canvas.tracks[row].spans]
+
+
+def test_observed_bars_carry_no_sentences(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    for track in (TrackId.SPEECH, TrackId.SCREEN, TrackId.SUBTITLE):
+        assert set(_labels(widget, track)) == {""}
+    # 원문은 눌러서 볼 수 있다
+    widget.canvas.click_at(_point(widget, 15.0, TrackId.SUBTITLE))
+    assert "신청 3월 6일까지" in widget.detail_label.text()
+
+
+def test_the_same_candidate_label_is_not_repeated_side_by_side(qtbot: QtBot) -> None:
+    other = Issue(
+        source=IssueSource.M1, kind=IssueKind.EXPRESSION_DIFFERENCE,
+        verdict=Verdict.REVIEW_REQUIRED, start_s=70, end_s=95, reason="r",
+    )
+    widget = _widget(qtbot, [_issue(0, 25), _issue(30, 55), other])
+    assert _labels(widget, TrackId.CANDIDATE) == ["주요 정보 불일치 의심", "", "표현 차이"]
+
+
+def test_a_narrow_candidate_has_a_shape_but_no_label(qtbot: QtBot) -> None:
+    assert _labels(_widget(qtbot, [_issue(10, 11)]), TrackId.CANDIDATE) == [""]
+
+
+def test_rows_are_tall_enough_and_bars_keep_their_times(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [_issue(40, 60)])
+    for row, track in enumerate(widget.canvas.tracks):
+        top = widget.canvas.row_center_y(track.id)
+        next_top = (
+            widget.canvas.row_center_y(widget.canvas.tracks[row + 1].id)
+            if row + 1 < len(widget.canvas.tracks)
+            else None
+        )
+        if next_top is not None:
+            assert 28 <= next_top - top <= 36
+        for span in track.spans:
+            assert widget.canvas.span_rect(row, span).left() == pytest.approx(
+                widget.canvas.x_for(span.start_s)
+            )
+
+
+def test_the_original_text_can_be_read_with_the_keyboard_alone(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [_issue(40, 60)])
+    seeks: list[float] = []
+    opened: list[str] = []
+    widget.seek_requested.connect(seeks.append)
+    widget.issue_requested.connect(opened.append)
+    assert widget.canvas.focusPolicy() & Qt.FocusPolicy.TabFocus
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Right)  # 첫 구간
+    assert "신청은 3월 5일까지" in widget.detail_label.text()
+    assert seeks == []  # 옮겨 보기만 하면 영상은 그대로다
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Return)
+    assert seeks == [10.0]
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Down)  # 화면 글자 트랙의 가까운 구간
+    assert "문의 02-123-4567" in widget.detail_label.text()
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Right)
+    assert "흐린 글자" in widget.detail_label.text() and "불확실" in widget.detail_label.text()
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Down)
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Down)  # 검수 후보
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Return)
+    assert len(opened) == 1
+    assert "신청" in widget.canvas.accessibleDescription() or "검수" in (
+        widget.canvas.accessibleDescription()
+    )
+    assert not widget.grab().isNull()  # 초점 테두리를 그린다
+
+
+def test_keys_do_nothing_harmful_without_spans(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    widget.set_content(build_tracks(None, [], [], SubtitleSource.NONE), 100.0)
+    for key in (Qt.Key.Key_Right, Qt.Key.Key_Down, Qt.Key.Key_Return):
+        qtbot.keyClick(widget.canvas, key)
+    assert widget.canvas.cursor_span() is None
+
+
+def test_the_cursor_is_dropped_when_another_analysis_is_opened(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    qtbot.keyClick(widget.canvas, Qt.Key.Key_Right)
+    assert widget.canvas.cursor_span() is not None
+    widget.clear_picked()
+    assert widget.canvas.cursor_span() is None
