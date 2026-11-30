@@ -198,7 +198,17 @@ def test_the_page_never_scrolls_sideways_and_keeps_the_panel_wide_enough(
 def test_the_whole_screen_fits_a_1440_by_900_window_without_scrolling(
     open_page: Open, qtbot: QtBot
 ) -> None:
-    page = open_page(size=(1150, 820))
+    # 가장 높은 경우: 네 트랙이 모두 겹쳐 두 줄을 쓴다
+    texts = [ScreenText(f"글 {i}", 30.0 + i, 60.0, 0.9, None) for i in range(3)]
+    crowded = CompareData(
+        speech=[SpeechSegment(10, 30, "가", -0.2, 0.0), SpeechSegment(20, 40, "나", -0.2, 0.0)],
+        screen=texts, uncertain=[],
+        cues=[SubtitleCue(10, 30, "가"), SubtitleCue(20, 40, "나")],
+    )
+    page = open_page(
+        [_issue(10), _issue(11), _issue(12, IssueSource.M2)], size=(1150, 820), data=crowded
+    )
+    assert sum(track.lanes > 1 for track in page.timeline.canvas.tracks) == 4
     page.table_view.selectRow(0)
     qtbot.wait(20)
     bar = page.scroll.verticalScrollBar()

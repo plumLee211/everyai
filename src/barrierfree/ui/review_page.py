@@ -290,13 +290,13 @@ class ReviewPage(QWidget):
         content = _PageContent()
         content.setObjectName("ReviewContent")
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 0, 0, 4)
+        layout.setSpacing(6)
         layout.addLayout(self._build_header())
         layout.addWidget(self.notices_label)
         layout.addWidget(self._build_main(), 1)
         layout.addLayout(self._build_summary())
-        timeline_card = theme.card((12, 10, 12, 8), 4)
+        timeline_card = theme.card((12, 6, 12, 6), 4)
         timeline_card.layout().addWidget(self.timeline)
         layout.addWidget(timeline_card)
 
@@ -455,7 +455,7 @@ class ReviewPage(QWidget):
         row.setSpacing(10)
 
         def tile(title: str, stretch: int) -> QVBoxLayout:
-            card = theme.card((12, 8, 12, 8), 2)
+            card = theme.card((12, 5, 12, 5), 2)
             layout = card.layout()
             assert isinstance(layout, QVBoxLayout)
             layout.addWidget(theme.shrinkable(theme.role(QLabel(title), "caption")))
@@ -557,7 +557,8 @@ class ReviewPage(QWidget):
             return
         session = self._state.session
         tracks = build_tracks(
-            self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source
+            self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source,
+            duration_s=session.video_duration_s,
         )
         self.timeline.set_content(tracks, session.video_duration_s)
         self.sources_label.setText(_source_lines(tracks, self._state.notes()))

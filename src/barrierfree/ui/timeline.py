@@ -1,7 +1,8 @@
-"""검수 화면의 분석 타임라인. 영상 전체 길이를 한 폭에 놓고 트랙별 구간과 재생 위치를 그린다.
+"""검수 화면의 분석 타임라인. 영상 전체 길이를 한 폭에 놓고 눈금, 트랙별 구간, 재생 위치를 그린다.
 
 자동 판정은 모양(■ ▲ ○)으로, 검수 상태는 테두리(굵게=확정, 점선=기각)로 나타내 색에만 기대지
-않는다. 누르면 이동만 하고 재생하지 않는다.
+않는다. 겹치는 구간은 둘째 줄에 놓고, 그래도 넘치면 점선 테두리로 겹침을 알린다. 누르면 이동만 하고
+재생하지 않으며, 누른 구간의 전체 글을 아래에 보인다.
 """
 
 from __future__ import annotations
@@ -9,12 +10,14 @@ from __future__ import annotations
 from PyQt6.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from PyQt6.QtGui import (
     QColor,
-    QFontMetrics,
+    QFont,
+    QFontMetricsF,
     QHelpEvent,
     QMouseEvent,
     QPainter,
     QPaintEvent,
     QPen,
+    QPolygonF,
 )
 from PyQt6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
 
@@ -24,21 +27,31 @@ from barrierfree.ui import theme
 from barrierfree.ui.shapes import draw_verdict_shape
 
 CAPTION = (
-    "■ 문제 의심 ▲ 검수 필요 ○ 판단 불가 · 굵은 테두리 확정, 점선 기각.\n"
+    "■ 문제 의심 ▲ 검수 필요 ○ 판단 불가 · 굵은 테두리 확정, 점선 기각. "
     "빈 곳은 말·글자가 없었다는 뜻이 아닙니다. 겹쳐도 내용이 같거나 전달된 것은 아닙니다."
 )
+NO_DURATION = "영상 길이를 알 수 없어 시간축을 표시하지 않습니다."
 _LABEL_W = 84.0
 _RIGHT_PAD = 6.0
-_ROW_H = 17.0
-_PAD_Y = 3.0
+_RULER_H = 17.0
+_ROW_H = 22.0  # 겹침이 없는 트랙
+_ROW_H_TWO = 30.0  # 겹쳐서 두 줄을 쓰는 트랙
+_PAD_Y = 2.0
 _MIN_W = 2.0  # 아주 짧은 구간도 보이게
 _MIN_MARK_W = 13.0  # 후보는 누를 수 있고 모양이 보여야 한다
-_SHAPE = 9.0
+_POINT_W = 8.0
+_SHAPE = 8.0
+_MIN_TEXT_W = 26.0  # 이보다 좁은 막대에는 글을 넣지 않는다
+_TICK_STEPS = (1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600)
+_MIN_TICK_PX = 58.0
+_MIN_STEP_S = 5  # 짧은 영상도 눈금이 촘촘해지지 않게
+_DETAIL_LINES = 6
+_TOOLTIP_LINES = 8
 _FILLS = {
-    TrackId.SPEECH: "#5B7FD9",
-    TrackId.SCREEN: "#4E9A7A",
-    TrackId.SUBTITLE: "#8A77C9",
-    TrackId.GAP: "#9AA0AA",
+    TrackId.SPEECH: "#4F6FC8",
+    TrackId.SCREEN: "#3F8567",
+    TrackId.SUBTITLE: "#7763BB",
+    TrackId.GAP: "#757C89",
 }
 _MARK_FILLS = {
     Verdict.ERROR: "#F6C9C5",
@@ -49,9 +62,22 @@ _INK = "#30343B"
 _FADED_INK = "#7A808A"
 
 
+def _clock(seconds: float) -> str:
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def _limited(lines: list[str], limit: int) -> str:
+    shown = lines[:limit]
+    if len(lines) > limit:
+        shown.append(f"외 {len(lines) - limit}건 — '대조 보기'에서 모두 볼 수 있습니다.")
+    return "\n".join(shown)
+
+
 class _Canvas(QWidget):
     seek_requested = pyqtSignal(float)
     issue_requested = pyqtSignal(str)
+    picked = pyqtSignal(str)  # 누른 구간의 전체 글(없으면 빈 글)
     activity = pyqtSignal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
@@ -61,9 +87,19 @@ class _Canvas(QWidget):
         self.position_s = 0.0
         self.selected: str | None = None
         self.setMinimumWidth(240)
-        self.setFixedHeight(int(_PAD_Y * 2 + _ROW_H * len(TrackId)))
+        self.fit_height()
 
     # ----- 좌표 -----
+
+    def fit_height(self) -> None:
+        rows = sum(self._row_height(t) for t in self.tracks) or _ROW_H * len(TrackId)
+        self.setFixedHeight(int(_RULER_H + rows + _PAD_Y * 2))
+
+    def _row_height(self, track: Track) -> float:
+        return _ROW_H_TWO if track.lanes > 1 else _ROW_H
+
+    def _row_top(self, row: int) -> float:
+        return _PAD_Y + _RULER_H + sum(self._row_height(t) for t in self.tracks[:row])
 
     def _scale_width(self) -> float:
         return float(max(1.0, self.width() - _LABEL_W - _RIGHT_PAD))
@@ -78,36 +114,58 @@ class _Canvas(QWidget):
         ratio = min(1.0, max(0.0, (x - _LABEL_W) / self._scale_width()))
         return ratio * self.duration_s
 
+    def ticks(self) -> list[int]:
+        """눈금의 시각(초). 글자가 겹치지 않는 간격을 폭과 길이에서 고른다."""
+        if self.duration_s <= 0:
+            return []
+        per_second = self._scale_width() / self.duration_s
+        step = next(
+            (s for s in _TICK_STEPS if s >= _MIN_STEP_S and s * per_second >= _MIN_TICK_PX),
+            _TICK_STEPS[-1],
+        )
+        return list(range(0, int(self.duration_s) + 1, step))
+
     def row_center_y(self, track_id: TrackId) -> float:
-        index = next(i for i, t in enumerate(self.tracks) if t.id is track_id)
-        return _PAD_Y + _ROW_H * index + _ROW_H / 2
+        row = next(i for i, t in enumerate(self.tracks) if t.id is track_id)
+        return self._row_top(row) + self._row_height(self.tracks[row]) / 2
 
     def span_rect(self, row: int, span: Span) -> QRectF:
+        track = self.tracks[row]
         left = self.x_for(span.start_s)
-        minimum = _MIN_MARK_W if span.issue_id else _MIN_W
-        width = max(minimum, self.x_for(span.end_s) - left)
+        if span.point and not span.issue_id:
+            left, width = left - _POINT_W / 2, _POINT_W
+        else:
+            minimum = _MIN_MARK_W if span.issue_id else _MIN_W
+            width = max(minimum, self.x_for(span.end_s) - left)
         left = min(left, self.width() - _RIGHT_PAD - width)  # 끝의 구간이 밖으로 나가지 않게
-        return QRectF(left, _PAD_Y + _ROW_H * row + 2, width, _ROW_H - 4)
+        inner = self._row_height(track) - 4
+        height = (inner - 1) / 2 if track.lanes > 1 else inner
+        top = self._row_top(row) + 2 + span.lane * (height + 1)
+        return QRectF(left, top, width, height)
 
     def spans_at(self, point: QPointF) -> list[tuple[Track, Span]]:
-        row = int((point.y() - _PAD_Y) // _ROW_H)
-        if point.y() < _PAD_Y or not 0 <= row < len(self.tracks):
-            return []
-        track = self.tracks[row]
-        return [
-            (track, span) for span in track.spans if self.span_rect(row, span).contains(point)
-        ]
+        for row, track in enumerate(self.tracks):
+            top = self._row_top(row)
+            if top <= point.y() < top + self._row_height(track):
+                return [
+                    (track, span)
+                    for span in track.spans
+                    if self.span_rect(row, span).contains(point)
+                ]
+        return []
 
     def tooltip_at(self, point: QPointF) -> str:
-        return "\n".join(span.tooltip for _, span in self.spans_at(point))
+        return _limited([span.tooltip for _, span in self.spans_at(point)], _TOOLTIP_LINES)
 
     # ----- 조작 -----
 
     def click_at(self, point: QPointF) -> None:
         if point.x() < _LABEL_W or self.duration_s <= 0:
             return
-        ids = [span.issue_id for _, span in self.spans_at(point) if span.issue_id]
+        hits = [span for _, span in self.spans_at(point)]
+        ids = [span.issue_id for span in hits if span.issue_id]
         self.activity.emit()
+        self.picked.emit(_limited([span.tooltip for span in hits], _DETAIL_LINES))
         if not ids:
             self.seek_requested.emit(self.seconds_at(point.x()))
             return
@@ -135,43 +193,79 @@ class _Canvas(QWidget):
     def paintEvent(self, _event: QPaintEvent | None) -> None:  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        font = painter.font()
-        font.setPixelSize(11)
-        painter.setFont(font)
-        metrics = QFontMetrics(font)
+        base = painter.font()
+        self._paint_ruler(painter, base)
         text_color = QColor(theme.COLORS["neutral_fg"])
         for row, track in enumerate(self.tracks):
-            top = _PAD_Y + _ROW_H * row
+            top, height = self._row_top(row), self._row_height(track)
+            painter.setFont(self._font(base, 11))
             painter.setPen(text_color)
             painter.drawText(
-                QRectF(0, top, _LABEL_W - 6, _ROW_H),
+                QRectF(0, top, _LABEL_W - 6, height),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
                 track.label,
             )
-            lane = QRectF(_LABEL_W, top + 2, self._scale_width(), _ROW_H - 4)
+            lane = QRectF(_LABEL_W, top + 2, self._scale_width(), height - 4)
             painter.fillRect(lane, QColor(theme.COLORS["neutral_bg"]))
-            for span in track.spans:
-                if track.id is TrackId.CANDIDATE:
-                    self._paint_mark(painter, row, span)
-                else:
-                    self._paint_span(painter, row, track.id, span)
+            if self.duration_s > 0:
+                for span in track.spans:
+                    if track.id is TrackId.CANDIDATE:
+                        self._paint_mark(painter, base, row, span)
+                    else:
+                        self._paint_span(painter, base, row, track.id, span)
             if track.status:
+                painter.setFont(self._font(base, 11))
                 painter.setPen(text_color)
-                status = metrics.elidedText(
-                    track.status, Qt.TextElideMode.ElideRight, int(lane.width()) - 8
-                )
-                painter.drawText(
-                    lane.adjusted(4, -2, -4, 2), Qt.AlignmentFlag.AlignVCenter, status
-                )
+                self._elided(painter, lane.adjusted(4, -2, -4, 2), track.status)
         if self.duration_s > 0:
             x = self.x_for(self.position_s)
             painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
-            painter.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+            painter.drawLine(QPointF(x, _RULER_H - 3), QPointF(x, self.height()))
         painter.end()
 
-    def _paint_span(self, painter: QPainter, row: int, track_id: TrackId, span: Span) -> None:
+    @staticmethod
+    def _font(base: QFont, pixels: int) -> QFont:
+        font = QFont(base)
+        font.setPixelSize(pixels)
+        return font
+
+    @staticmethod
+    def _elided(painter: QPainter, rect: QRectF, text: str) -> None:
+        shown = QFontMetricsF(painter.font()).elidedText(
+            " ".join(text.split()), Qt.TextElideMode.ElideRight, rect.width()
+        )
+        painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter, shown)
+
+    def _paint_ruler(self, painter: QPainter, base: QFont) -> None:
+        painter.setFont(self._font(base, 10))
+        color = QColor(theme.COLORS["muted"])
+        for tick in self.ticks():
+            x = self.x_for(tick)
+            painter.setPen(QPen(QColor(theme.COLORS["border"]), 1))
+            painter.drawLine(QPointF(x, _RULER_H - 4), QPointF(x, _RULER_H + 1))
+            width = QFontMetricsF(painter.font()).horizontalAdvance(_clock(tick))
+            left = min(max(x - width / 2, _LABEL_W), self.width() - _RIGHT_PAD - width)
+            painter.setPen(color)
+            painter.drawText(
+                QRectF(left, 0, width + 2, _RULER_H - 4), Qt.AlignmentFlag.AlignBottom,
+                _clock(tick),
+            )
+
+    def _paint_span(
+        self, painter: QPainter, base: QFont, row: int, track_id: TrackId, span: Span
+    ) -> None:
         rect = self.span_rect(row, span)
         color = QColor(_FILLS[track_id])
+        if span.point:  # 한 순간은 마름모로 그려 길이가 있는 구간과 구분한다
+            center = rect.center()
+            half = min(_POINT_W, rect.height()) / 2
+            painter.setPen(QPen(color, 1))
+            painter.setBrush(color)
+            painter.drawPolygon(QPolygonF([
+                QPointF(center.x(), center.y() - half), QPointF(center.x() + half, center.y()),
+                QPointF(center.x(), center.y() + half), QPointF(center.x() - half, center.y()),
+            ]))
+            return
         if span.faint:  # 빗금: 불확실하거나 의심일 뿐이다
             painter.setPen(QPen(color, 1))
             painter.setBrush(Qt.BrushStyle.BDiagPattern)
@@ -181,24 +275,56 @@ class _Canvas(QWidget):
             painter.drawRect(rect)
         else:
             painter.fillRect(rect, color)
+        if span.overflow:
+            painter.setPen(QPen(QColor(_INK), 1, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(rect)
+        if rect.width() >= _MIN_TEXT_W:
+            painter.setFont(self._font(base, 11 if rect.height() >= 16 else 10))
+            inner = rect.adjusted(4, -2, -3, 2)
+            if span.faint:  # 빗금 위의 글은 바탕을 깔아 읽히게 한다
+                metrics = QFontMetricsF(painter.font())
+                shown = metrics.elidedText(
+                    " ".join(span.text.split()), Qt.TextElideMode.ElideRight, inner.width()
+                )
+                painter.fillRect(
+                    QRectF(inner.left() - 1, rect.top() + 1,
+                           metrics.horizontalAdvance(shown) + 2, rect.height() - 2),
+                    QColor(theme.COLORS["surface"]),
+                )
+                painter.setPen(QColor(_INK))
+            else:
+                painter.setPen(QColor(theme.COLORS["surface"]))
+            self._elided(painter, inner, span.text)
 
-    def _paint_mark(self, painter: QPainter, row: int, span: Span) -> None:
+    def _paint_mark(self, painter: QPainter, base: QFont, row: int, span: Span) -> None:
         assert span.verdict is not None
         rect = self.span_rect(row, span)
         dismissed = span.review is ReviewStatus.DISMISSED
         ink = QColor(_FADED_INK if dismissed else _INK)
         pen = QPen(ink, 2.5 if span.review is ReviewStatus.CONFIRMED else 1)
-        if dismissed:
-            pen.setStyle(Qt.PenStyle.DashLine)
+        if dismissed or span.overflow:
+            pen.setStyle(Qt.PenStyle.DashLine if dismissed else Qt.PenStyle.DotLine)
         painter.setPen(pen)
         painter.setBrush(QColor(_MARK_FILLS[span.verdict]))
         painter.drawRect(rect)
-        box = QRectF(rect.left() + 2, rect.center().y() - _SHAPE / 2, _SHAPE, _SHAPE)
+        size = min(_SHAPE, rect.height() - 3)
+        box = QRectF(rect.left() + 2.5, rect.center().y() - size / 2, size, size)
         draw_verdict_shape(painter, box, span.verdict, ink)
+        text_left = box.right() + 4
+        if rect.right() - text_left >= _MIN_TEXT_W:
+            painter.setFont(self._font(base, 11 if rect.height() >= 16 else 10))
+            painter.setPen(ink)
+            self._elided(
+                painter,
+                QRectF(text_left, rect.top() - 2, rect.right() - text_left - 2,
+                       rect.height() + 4),
+                span.text,
+            )
         if span.issue_id == self.selected:
             painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRect(rect.adjusted(-2, -2, 2, 2))
+            painter.drawRect(rect.adjusted(-1.5, -1.5, 1.5, 1.5))
 
 
 class AnalysisTimeline(QWidget):
@@ -211,6 +337,17 @@ class AnalysisTimeline(QWidget):
         self.canvas = _Canvas()
         self.caption_label = theme.role(QLabel(CAPTION), "caption")
         self.caption_label.setWordWrap(True)
+        theme.shrinkable(self.caption_label)
+        # 누른 구간의 전체 글, 또는 시간축을 그대로 믿을 수 없는 이유
+        self.detail_label = QLabel("")
+        self.detail_label.setWordWrap(True)
+        self.detail_label.setTextFormat(Qt.TextFormat.PlainText)  # 영상에서 읽은 글자다
+        self.detail_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse
+        )
+        theme.shrinkable(self.detail_label)
+        self.detail_label.setHidden(True)
+        self._warning = ""
         self.canvas.setAccessibleName("분석 타임라인")
         self.canvas.setAccessibleDescription(
             "음성 인식, 화면 글자, 자막, 검수 후보, 미분석 구간을 영상 시간 순으로 보여 줍니다. "
@@ -221,14 +358,28 @@ class AnalysisTimeline(QWidget):
         layout.setSpacing(2)
         layout.addWidget(self.canvas)
         layout.addWidget(self.caption_label)
+        layout.addWidget(self.detail_label)
         self.canvas.seek_requested.connect(self.seek_requested)
         self.canvas.issue_requested.connect(self.issue_requested)
         self.canvas.activity.connect(self.activity)
+        self.canvas.picked.connect(self._show_picked)
 
     def set_content(self, tracks: list[Track], duration_s: float) -> None:
         self.canvas.tracks = tracks
         self.canvas.duration_s = duration_s
+        self.canvas.fit_height()
+        warnings = [] if duration_s > 0 else [NO_DURATION]
+        wrong = ", ".join(f"{t.label} {t.invalid}건" for t in tracks if t.invalid)
+        if wrong:
+            warnings.append(f"시간이 잘못되어 타임라인에 놓지 않은 항목: {wrong}")
+        self._warning = "\n".join(warnings)
+        self._show_picked("")
         self.canvas.update()
+
+    def _show_picked(self, text: str) -> None:
+        shown = "\n".join(part for part in (self._warning, text) if part)
+        self.detail_label.setText(shown)
+        self.detail_label.setHidden(not shown)
 
     def set_selected(self, issue_id: str | None) -> None:
         self.canvas.selected = issue_id
