@@ -1,6 +1,6 @@
 """분석 진행 화면 (SCR-02, docs/project/ui-spec.md 6장).
 
-- 단계 상태는 색이나 기호에만 의존하지 않고 글자("대기/진행 중/완료/실패")로 쓴다.
+- 단계 상태는 색이나 기호에만 의존하지 않고 글자("대기/진행 중/완료/건너뜀/실패")로 쓴다.
 - 진행량을 측정할 수 없으면 임의의 전체 퍼센트를 지어내지 않고 '처리 중' 표시를 쓴다.
 - 취소는 한 번만 요청되고, 즉시 중단을 보장하지 않으므로 '취소 중'을 표시한다.
 - 모델 준비 단계는 필요한 경우에만 맨 앞에 나타난다.
@@ -34,8 +34,20 @@ STAGE_LABELS: dict[Stage, str] = {
     Stage.RESULT_SAVE: "결과 정리",
 }
 CORE_STAGES = [s for s in STAGE_LABELS if s is not Stage.MODEL_PREPARE]
-_STATE_WORDS = {"WAITING": "대기", "RUNNING": "진행 중", "DONE": "완료", "FAILED": "실패"}
-_STATE_TONES = {"WAITING": "neutral", "RUNNING": "info", "DONE": "success", "FAILED": "danger"}
+_STATE_WORDS = {
+    "WAITING": "대기",
+    "RUNNING": "진행 중",
+    "DONE": "완료",
+    "SKIPPED": "건너뜀",  # 실행하지 않았다. '완료'로 보이면 점검한 것으로 읽힌다
+    "FAILED": "실패",
+}
+_STATE_TONES = {
+    "WAITING": "neutral",
+    "RUNNING": "info",
+    "DONE": "success",
+    "SKIPPED": "warn",
+    "FAILED": "danger",
+}
 _WAIT_NOTES: dict[Stage, str] = {
     Stage.MODEL_PREPARE: "분석에 쓸 모델 준비 대기",
     Stage.MEDIA_PREPARE: "영상과 오디오 스트림 확인 대기",
@@ -280,6 +292,7 @@ class ProgressPage(QWidget):
         fg, bg = {
             "DONE": (theme.COLORS["success_fg"], theme.COLORS["success_bg"]),
             "RUNNING": (theme.COLORS["primary"], theme.COLORS["primary_weak"]),
+            "SKIPPED": (theme.COLORS["warn_fg"], theme.COLORS["warn_bg"]),
             "FAILED": (theme.COLORS["danger_fg"], theme.COLORS["danger_bg"]),
         }.get(state, (theme.COLORS["neutral_fg"], theme.COLORS["neutral_bg"]))
         badge.setStyleSheet(

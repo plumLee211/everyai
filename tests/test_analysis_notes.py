@@ -404,4 +404,5 @@ def test_region_without_subtitles_leaves_the_subtitle_comparison_unchecked(
     [note] = [n for n in notes if n.code is NoteCode.SUBTITLE_NONE]
     assert note.source is NoteSource.SUBTITLE and note.end_s is not None
     shown = ReviewState(env.repo, session_id).notices()
-    assert sum("자막이 없는" in n for n in shown) == 1
+    assert sum("자막 파일을 등록하지 않았습니다" in n for n in shown) == 1
+    assert not any("자막이 없는 영상" in n for n in shown)  # 화면용 대체 문구가 겹치지 않는다
