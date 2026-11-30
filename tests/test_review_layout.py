@@ -198,7 +198,17 @@ def test_the_page_never_scrolls_sideways_and_keeps_the_panel_wide_enough(
 def test_the_whole_screen_fits_a_1440_by_900_window_without_scrolling(
     open_page: Open, qtbot: QtBot
 ) -> None:
-    page = open_page(size=(1150, 820))
+    # 가장 높은 경우: 네 트랙이 모두 겹쳐 두 줄을 쓴다
+    texts = [ScreenText(f"글 {i}", 30.0 + i, 60.0, 0.9, None) for i in range(3)]
+    crowded = CompareData(
+        speech=[SpeechSegment(10, 30, "가", -0.2, 0.0), SpeechSegment(20, 40, "나", -0.2, 0.0)],
+        screen=texts, uncertain=[],
+        cues=[SubtitleCue(10, 30, "가"), SubtitleCue(20, 40, "나")],
+    )
+    page = open_page(
+        [_issue(10), _issue(11), _issue(12, IssueSource.M2)], size=(1150, 820), data=crowded
+    )
+    assert sum(track.lanes > 1 for track in page.timeline.canvas.tracks) == 4
     page.table_view.selectRow(0)
     qtbot.wait(20)
     bar = page.scroll.verticalScrollBar()
@@ -267,6 +277,90 @@ def test_input_states_say_what_is_missing(
 
 
 def test_video_information_shows_only_what_is_known(open_page: Open) -> None:
-    text = open_page().video_meta_label.toolTip()
+    text = open_page().video_meta_label.text()
     assert "안내 영상.mp4" in text and "길이 10:00" in text
     assert "해상도" not in text and "언어" not in text
+
+
+# ---------- 리뷰에서 확인한 문제 ----------
+
+MANY_NOTES = [
+    AnalysisNote(NoteCode.SPEECH_MAYBE_MISSED, NoteSource.STT, "말을 놓쳤을 수 있습니다.", i, i + 2)
+    for i in range(0, 120, 10)
+] + [
+    AnalysisNote(code, NoteSource.SUBTITLE, "자막 상태를 알리는 긴 안내 문장입니다. " * 3)
+    for code in (NoteCode.SUBTITLE_PARTIAL, NoteCode.COMPARE_DATA_FAILED,
+                 NoteCode.SPEECH_CHECK_FAILED, NoteCode.NO_SCREEN_TEXT)
+]
+
+
+@pytest.mark.parametrize("size", [SMALLEST, *COMMON])
+def test_long_analysis_notices_do_not_push_the_review_buttons_away(
+    open_page: Open, qtbot: QtBot, size: tuple[int, int]
+) -> None:
+    page = open_page(size=size, notes=MANY_NOTES)
+    page.table_view.selectRow(0)
+    qtbot.wait(50)
+    for button in (page.confirm_button, page.dismiss_button, page.reset_button):
+        assert _inside(page, button)
+    # 접어도 안내는 버리지 않는다: 모두 라벨에 있고, 전체를 여는 단추가 보인다
+    assert "00:00~00:02" in page.notices_label.text()
+    assert "자막 상태를 알리는" in page.notices_label.text()
+    assert page.notices.more_button.isVisible()
+
+
+def test_the_kind_of_suggestion_is_not_cut_off_in_the_narrowest_panel(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    page = open_page(size=SMALLEST)
+    page.table_view.selectRow(0)
+    qtbot.wait(30)
+    title = page.suggestion_panel.title_label
+    assert "자막 수정" in title.text()
+    assert title.fontMetrics().horizontalAdvance(title.text()) <= title.width()
+
+
+def test_all_notices_can_be_opened_at_once(open_page: Open, qtbot: QtBot) -> None:
+    page = open_page(size=SMALLEST, notes=MANY_NOTES)
+    qtbot.wait(50)
+    page.notices.more_button.click()
+    title, text = page._dialogs.infos[-1]  # noqa: SLF001
+    assert "분석 안내" in title and text == page.notices_label.text()
+
+
+def test_a_short_notice_has_no_extra_button_or_space(open_page: Open, qtbot: QtBot) -> None:
+    page = open_page(source=SubtitleSource.OCR)
+    qtbot.wait(50)
+    assert not page.notices.more_button.isVisible()
+    assert page.notices.height() <= page.notices_label.heightForWidth(page.notices.width()) + 4
+
+
+def test_the_summary_says_when_items_were_left_off_for_wrong_times(open_page: Open) -> None:
+    data = CompareData(
+        [SpeechSegment(10, 20, "안", -0.2, 0.0), SpeechSegment(900, 905, "밖", -0.2, 0.0)],
+        [], [], [],
+    )
+    assert "시간 오류 1건 제외" in open_page(data=data).sources_label.text()
+
+
+def test_the_detail_size_the_user_chose_survives_closing_it(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    page = open_page(size=(1648, 1000))
+    page.table_view.selectRow(0)
+    qtbot.wait(30)
+    total = sum(page.list_splitter.sizes())
+    page.list_splitter.setSizes([total // 2, total - total // 2])
+    chosen = page.list_splitter.sizes()
+    page.status_filter.setCurrentIndex(2)  # '확정'만 보면 선택이 빠져 상세가 닫힌다
+    qtbot.wait(30)
+    page.status_filter.setCurrentIndex(0)
+    page.table_view.selectRow(1)
+    qtbot.wait(30)
+    assert abs(page.list_splitter.sizes()[0] - chosen[0]) <= 3
+
+
+def test_the_video_information_is_plain_text(open_page: Open) -> None:
+    page = open_page(video_name="<b>안내.mp4")  # macOS는 파일 이름에 <를 허용한다
+    assert page.video_meta_label.textFormat() == Qt.TextFormat.PlainText
+    assert "&lt;b&gt;" in page.video_meta_label.toolTip()

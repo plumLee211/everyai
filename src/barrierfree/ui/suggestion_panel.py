@@ -52,7 +52,9 @@ class SuggestionPanel(QFrame):
         self.caution_label = theme.role(QLabel(""), "caption")
         self.error_label = QLabel("")
         self.copy_button = QPushButton("복사")
-        self.restore_button = QPushButton("자동 후보로 되돌리기")
+        self.restore_button = QPushButton("되돌리기")
+        self.restore_button.setToolTip("자동 후보 문구로 되돌립니다.")
+        self.restore_button.setAccessibleName("자동 후보로 되돌리기")
         theme.compact(self.copy_button)
         theme.compact(self.restore_button)
         for label in (self.guidance_label, self.evidence_label, self.caution_label,

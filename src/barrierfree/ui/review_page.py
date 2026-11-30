@@ -63,6 +63,7 @@ from barrierfree.ui.dialogs import Dialogs
 from barrierfree.ui.issue_card import CARD_HEIGHT, IssueCardDelegate
 from barrierfree.ui.issue_model import ISSUE_ID_ROLE, IssueTableModel, format_time
 from barrierfree.ui.limits import LIMITS_TEXT, LIMITS_TITLE
+from barrierfree.ui.notice_bar import NoticeBar
 from barrierfree.ui.suggestion_panel import SuggestionPanel
 from barrierfree.ui.timeline import AnalysisTimeline
 
@@ -124,6 +125,8 @@ def _source_lines(tracks: list[Track], notes: list[AnalysisNote]) -> str:
         else:
             text = f"{len(track.spans)}구간"
         mine = [n for n in notes if n.source is source]
+        if track.invalid and "시간이 잘못된" not in text:
+            text += f" · 시간 오류 {track.invalid}건 제외"
         suspected = sum(n.code is NoteCode.SPEECH_MAYBE_MISSED for n in mine)
         if suspected:
             text += f" · 누락 의심 {suspected}건"
@@ -166,6 +169,7 @@ class ReviewPage(QWidget):
         self._loading = False
         self._compare_data: CompareData | None = None
         self._shown_in_detail = ""
+        self._split_sizes: list[int] = []  # 사용자가 맞춘 목록·상세의 비율
 
         # 상단 요약 (REV-01~07)
         self.video_name_label = QLabel("")
@@ -178,8 +182,8 @@ class ReviewPage(QWidget):
         self.export_button = QPushButton("CSV 내보내기")
         self.metrics_button = QPushButton("지표 내보내기")
         self.limits_button = QPushButton("점검 범위")
-        self.notices_label = QLabel("")
-        self.notices_label.setWordWrap(True)
+        self.notices = NoticeBar()
+        self.notices_label = self.notices.label
 
         # 영상 (좌)
         self.player = player_factory()
@@ -193,6 +197,7 @@ class ReviewPage(QWidget):
         self.direction_label = QLabel("")
         self.sources_label = QLabel("")
         self.detail_body = QWidget()
+        self.detail_body.setHidden(True)  # 후보를 고르기 전에는 닫혀 있다
 
         # 후보 목록 (우)
         self.group_filter = QComboBox()
@@ -233,7 +238,7 @@ class ReviewPage(QWidget):
         self.dismiss_button = QPushButton("기각")
         self.reset_button = QPushButton("미검토로 되돌리기")
         for label in (self.reason_label, self.speech_label, self.compare_label,
-                      self.confidence_label, self.notices_label):
+                      self.confidence_label):
             label.setWordWrap(True)
 
         self.video_name_label.setStyleSheet("font-weight: 600;")
@@ -259,6 +264,7 @@ class ReviewPage(QWidget):
         self.export_button.clicked.connect(self._export)
         self.metrics_button.clicked.connect(self._export_metrics)
         self.limits_button.clicked.connect(self._show_limits)
+        self.notices.open_requested.connect(self._show_notices)
         self.confirm_button.clicked.connect(lambda: self._review(ReviewStatus.CONFIRMED))
         self.dismiss_button.clicked.connect(lambda: self._review(ReviewStatus.DISMISSED))
         self.reset_button.clicked.connect(lambda: self._review(ReviewStatus.UNREVIEWED))
@@ -277,26 +283,26 @@ class ReviewPage(QWidget):
     def _build_layout(self) -> None:
         for label in (self.video_name_label, self.video_meta_label, self.kind_label,
                       self.span_label, self.reason_label, self.speech_label, self.compare_label,
-                      self.verdict_label, self.confidence_label, self.notices_label,
+                      self.verdict_label, self.confidence_label,
                       self.detail_hint_label, self.empty_label):
             theme.shrinkable(label)
         for label in (self.reason_label, self.speech_label, self.compare_label,
-                      self.confidence_label, self.notices_label, self.detail_hint_label,
-                      self.kind_label):
+                      self.confidence_label, self.detail_hint_label, self.kind_label):
             label.setWordWrap(True)
-        for label in (self.reason_label, self.speech_label, self.compare_label):
+        for label in (self.reason_label, self.speech_label, self.compare_label,
+                      self.video_meta_label):
             label.setTextFormat(Qt.TextFormat.PlainText)  # 영상에서 읽은 글자가 섞인다
 
         content = _PageContent()
         content.setObjectName("ReviewContent")
         layout = QVBoxLayout(content)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 0, 0, 4)
+        layout.setSpacing(6)
         layout.addLayout(self._build_header())
-        layout.addWidget(self.notices_label)
+        layout.addWidget(self.notices)
         layout.addWidget(self._build_main(), 1)
         layout.addLayout(self._build_summary())
-        timeline_card = theme.card((12, 10, 12, 8), 4)
+        timeline_card = theme.card((12, 6, 12, 6), 4)
         timeline_card.layout().addWidget(self.timeline)
         layout.addWidget(timeline_card)
 
@@ -455,7 +461,7 @@ class ReviewPage(QWidget):
         row.setSpacing(10)
 
         def tile(title: str, stretch: int) -> QVBoxLayout:
-            card = theme.card((12, 8, 12, 8), 2)
+            card = theme.card((12, 5, 12, 5), 2)
             layout = card.layout()
             assert isinstance(layout, QVBoxLayout)
             layout.addWidget(theme.shrinkable(theme.role(QLabel(title), "caption")))
@@ -534,10 +540,9 @@ class ReviewPage(QWidget):
             f"{state.session.video_name}  ·  길이 {format_time(state.session.video_duration_s)}"
         )
         self.video_meta_label.setText(meta)
-        self.video_meta_label.setToolTip(meta)
-        notices = "\n".join(state.notices())
-        self.notices_label.setText(notices)
-        self.notices_label.setVisible(bool(notices))
+        self.video_meta_label.setToolTip(Qt.convertFromPlainText(meta))
+        self.notices.set_text("\n".join(state.notices()))
+        self.timeline.clear_picked()
         self.player_error_label.setText("")
         if video_path is not None and video_path.exists():
             self.player.load(video_path)
@@ -557,7 +562,8 @@ class ReviewPage(QWidget):
             return
         session = self._state.session
         tracks = build_tracks(
-            self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source
+            self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source,
+            duration_s=session.video_duration_s,
         )
         self.timeline.set_content(tracks, session.video_duration_s)
         self.sources_label.setText(_source_lines(tracks, self._state.notes()))
@@ -589,6 +595,10 @@ class ReviewPage(QWidget):
             "발화, 화면 글자, 지적 사유, 영상 이름과 경로는 들어 있지 않습니다. "
             "보내기 전에 내용을 확인해 주세요.",
         )
+
+    def _show_notices(self, text: str) -> None:
+        self.activity.emit()
+        self._dialogs.info("분석 안내", text)
 
     def _show_limits(self) -> None:
         self.activity.emit()
@@ -703,12 +713,14 @@ class ReviewPage(QWidget):
     def _set_detail_open(self, is_open: bool) -> None:
         """선택이 없으면 안내 한 줄만 두어 목록이 자리를 쓰게 한다."""
         was_open = not self.detail_body.isHidden()
+        if was_open and not is_open and self.list_splitter.isVisible():
+            self._split_sizes = self.list_splitter.sizes()  # 다시 열 때 되살린다
         self.detail_body.setHidden(not is_open)
         self.detail_hint_label.setHidden(is_open)
         self.detail_card.setMaximumHeight(_UNLIMITED if is_open else _HINT_HEIGHT)
         if is_open and not was_open:  # 사용자가 조절한 비율은 선택을 옮겨도 유지한다
             total = sum(self.list_splitter.sizes()) or _MAIN_MIN_HEIGHT
-            self.list_splitter.setSizes([total * 2 // 5, total * 3 // 5])
+            self.list_splitter.setSizes(self._split_sizes or [total * 2 // 5, total * 3 // 5])
 
     def _show_suggestion(self, issue: Issue | None) -> None:
         self.flush_edits()  # 저장한 뒤에 읽어야 방금 고친 문구가 다시 보인다

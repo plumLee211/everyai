@@ -113,6 +113,10 @@ class IssueCardDelegate(QStyledItemDelegate):
         )
         painter.setBrush(_color("primary_weak" if selected else "surface"))
         painter.drawRoundedRect(card, 10, 10)
+        if not selected and option.state & QStyle.StateFlag.State_HasFocus:  # 키보드 초점
+            painter.setPen(QPen(_color("primary"), 1, Qt.PenStyle.DashLine))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(card.adjusted(2, 2, -2, -2), 8, 8)
 
         base = painter.font()
         number = QRectF(card.left() + _PAD, card.top() + _PAD, _NUMBER, _NUMBER)

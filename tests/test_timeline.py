@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from PyQt6.QtCore import QPointF
+from PyQt6.QtCore import QPointF, Qt
 from pytestqt.qtbot import QtBot
 
 from barrierfree.analysis.compare_rows import CompareData
@@ -162,15 +162,20 @@ def test_clicking_a_track_asks_to_move_to_that_time(qtbot: QtBot) -> None:
 
 
 def test_overlapping_candidates_can_all_be_reached(qtbot: QtBot) -> None:
-    first, second = _issue(10, 30), _issue(10, 30, Verdict.REVIEW_REQUIRED)
-    widget = _widget(qtbot, [first, second])
+    issues = [_issue(10, 30), _issue(10, 30, Verdict.REVIEW_REQUIRED),
+              _issue(10, 30, Verdict.UNDETERMINED)]
+    widget = _widget(qtbot, issues)
     picked: list[str] = []
     widget.issue_requested.connect(picked.append)
-    point = _point(widget, 20.0, TrackId.CANDIDATE)
-    widget.canvas.click_at(point)
-    widget.set_selected(picked[-1])
-    widget.canvas.click_at(point)
-    assert set(picked) == {first.id, second.id}
+    row = [t.id for t in widget.canvas.tracks].index(TrackId.CANDIDATE)
+    first, second, third = widget.canvas.tracks[row].spans
+    widget.canvas.click_at(widget.canvas.span_rect(row, first).center())
+    crowded = widget.canvas.span_rect(row, second).center()  # 넘친 것은 둘째 줄에 함께 있다
+    for _ in range(2):
+        widget.canvas.click_at(crowded)
+        widget.set_selected(picked[-1])
+    assert set(picked) == {i.id for i in issues}
+    assert (second.lane, third.lane, third.overflow) == (1, 1, True)
 
 
 def test_a_candidate_at_the_very_end_stays_inside_and_clickable(qtbot: QtBot) -> None:
@@ -262,3 +267,154 @@ def test_a_gap_without_a_time_does_not_leave_the_gap_track_blank(code: NoteCode)
 def test_an_empty_gap_track_does_not_read_as_fully_checked() -> None:
     status = _tracks()[TrackId.GAP].status
     assert "모두 점검했다는 뜻 아님" in status
+
+
+# ---------- 눈금, 겹침, 단일 시점, 잘못된 시간, 막대의 글 ----------
+
+
+def _speech_only(
+    segments: list[tuple[float, float, str]], duration: float = 100.0
+) -> list[Track]:
+    data = CompareData([SpeechSegment(a, b, t, -0.2, 0.0) for a, b, t in segments], [], [], [])
+    return build_tracks(data, [], [], SubtitleSource.FILE, duration_s=duration)
+
+
+def test_overlapping_intervals_use_a_second_lane_without_changing_their_times() -> None:
+    spans = _by_id(_speech_only([(0, 10, "a"), (5, 12, "b"), (6, 8, "c"), (12, 20, "d")]))[
+        TrackId.SPEECH
+    ].spans
+    assert [(s.lane, s.overflow) for s in spans] == [
+        (0, False), (1, False), (1, True), (0, False),
+    ]
+    assert [(s.start_s, s.end_s) for s in spans] == [(0, 10), (5, 12), (6, 8), (12, 20)]
+
+
+def test_an_item_outside_the_video_is_counted_not_moved_inside() -> None:
+    track = _by_id(_speech_only([(10, 20, "안"), (150, 160, "밖")]))[TrackId.SPEECH]
+    assert [s.start_s for s in track.spans] == [10] and track.invalid == 1
+    only_bad = _by_id(_speech_only([(150, 160, "밖")]))[TrackId.SPEECH]
+    assert "시간이 잘못된 항목 1건" in only_bad.status
+
+
+def test_a_single_moment_stays_a_point_on_the_timeline(qtbot: QtBot) -> None:
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.canvas.resize(690, 200)
+    widget.set_content(_speech_only([(50, 50, "한 순간")]), 100.0)
+    [span] = widget.canvas.tracks[0].spans
+    assert span.point and span.end_s == 50
+    assert widget.canvas.span_rect(0, span).width() <= 10
+    assert "한 순간" in widget.canvas.tooltip_at(widget.canvas.span_rect(0, span).center())
+    assert not widget.grab().isNull()
+
+
+@pytest.mark.parametrize(("duration", "step"), [(38.0, 5), (600.0, 60), (1200.0, 120)])
+def test_the_ruler_spacing_follows_the_length_and_width(
+    qtbot: QtBot, duration: float, step: int
+) -> None:
+    widget = _widget(qtbot, [])
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), duration)
+    ticks = widget.canvas.ticks()
+    assert ticks[0] == 0 and ticks[1] - ticks[0] == step and ticks[-1] <= duration
+
+
+def test_clicking_the_ruler_moves_to_that_time(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [_issue(40, 60)])
+    seen: list[float] = []
+    picked: list[str] = []
+    widget.seek_requested.connect(seen.append)
+    widget.issue_requested.connect(picked.append)
+    widget.canvas.click_at(QPointF(widget.canvas.x_for(50), 6))
+    assert seen == [pytest.approx(50, abs=0.5)] and picked == []
+
+
+def test_clicking_a_bar_shows_its_whole_text_as_plain_text(qtbot: QtBot) -> None:
+    long_text = "<b>태그처럼 보이는</b> " + "아주 긴 말 " * 40
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.resize(690, 300)
+    widget.canvas.resize(690, widget.canvas.height())
+    widget.set_content(_speech_only([(10, 60, long_text)]), 100.0)
+    assert widget.detail_label.isHidden()
+    widget.canvas.click_at(_point(widget, 30, TrackId.SPEECH))
+    assert long_text.strip() in widget.detail_label.text()
+    assert widget.detail_label.textFormat() == Qt.TextFormat.PlainText
+    widget.canvas.click_at(_point(widget, 80, TrackId.SPEECH))
+    assert widget.detail_label.isHidden()
+
+
+def test_items_with_wrong_times_are_announced_under_the_timeline(qtbot: QtBot) -> None:
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.set_content(_speech_only([(10, 20, "안"), (150, 160, "밖")]), 100.0)
+    assert "음성 인식 1건" in widget.detail_label.text() and not widget.detail_label.isHidden()
+
+
+def test_a_crowded_tooltip_is_cut_short(qtbot: QtBot) -> None:
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.canvas.resize(690, 200)
+    widget.set_content(_speech_only([(10, 60, f"말 {i}") for i in range(30)]), 100.0)
+    crowded = next(s for s in widget.canvas.tracks[0].spans if s.overflow)
+    text = widget.canvas.tooltip_at(widget.canvas.span_rect(0, crowded).center())
+    assert len(text.splitlines()) <= 9 and "외 " in text
+
+
+def test_an_unknown_length_turns_the_time_axis_off_and_says_so(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [_issue(10, 12)])
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), 0.0)
+    seen: list[float] = []
+    widget.seek_requested.connect(seen.append)
+    widget.canvas.click_at(QPointF(300, 6))
+    assert seen == [] and widget.canvas.ticks() == []
+    assert "영상 길이를 알 수 없" in widget.detail_label.text()
+    assert not widget.grab().isNull()
+
+
+def test_moving_the_playhead_does_not_lay_out_the_bars_again(qtbot: QtBot) -> None:
+    """재생 중에는 위치가 계속 바뀐다. 그때마다 모든 구간을 다시 그리면 긴 영상에서 버벅인다."""
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.resize(900, 300)
+    segments = [(i * 0.5, i * 0.5 + 2, f"말 {i}") for i in range(2000)]
+    widget.set_content(_speech_only(segments, 1200.0), 1200.0)
+    widget.show()
+    widget.grab()
+    drawn = widget.canvas.layer_renders
+    for second in range(1, 20):
+        widget.set_position(float(second))
+        widget.grab()
+    assert widget.canvas.layer_renders == drawn
+    widget.set_selected("x")  # 보이는 내용이 바뀌면 다시 그린다
+    widget.grab()
+    assert widget.canvas.layer_renders == drawn + 1
+
+
+def test_the_number_of_lanes_is_not_recounted_while_drawing() -> None:
+    track = _speech_only([(0, 10, "a"), (5, 12, "b")])[0]
+    assert track.lanes == 2 and "lanes" in vars(track)  # 한 번 계산해 둔 값이다
+
+
+def test_picked_text_stays_after_a_review_updates_the_marks(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    widget.canvas.click_at(_point(widget, 15.0, TrackId.SPEECH))
+    shown = widget.detail_label.text()
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), 100.0)
+    assert shown and widget.detail_label.text() == shown
+    widget.clear_picked()  # 다른 분석을 열면 지운다
+    assert widget.detail_label.isHidden()
+
+
+def test_the_ruler_writes_hours_like_the_rest_of_the_screen(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), 7200.0)
+    assert widget.canvas.tick_label(5400) == "1:30:00"
+
+
+def test_a_track_whose_items_are_all_wrong_keeps_its_first_reason() -> None:
+    data = CompareData([SpeechSegment(900, 901, "밖", -0.2, 0.0)], [], [], [])
+    note = _note(NoteCode.EMPTY_TRANSCRIPT)
+    track = _by_id(build_tracks(data, [], [note], SubtitleSource.FILE, duration_s=100))[
+        TrackId.SPEECH
+    ]
+    assert NO_RESULT in track.status and "시간이 잘못된 항목 1건" in track.status

@@ -7,8 +7,9 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from barrierfree.analysis.compare_rows import CompareData
@@ -51,6 +52,14 @@ class Span:
     issue_id: str | None = None
     verdict: Verdict | None = None
     review: ReviewStatus | None = None
+    text: str = ""  # 막대 안에 보일 글
+    lane: int = 0  # 겹치는 구간을 나눠 놓는 줄(0 또는 1)
+    overflow: bool = False  # 두 줄에도 다 놓지 못해 둘째 줄에 겹쳐 놓았다
+
+    @property
+    def point(self) -> bool:
+        """시작과 끝이 같은 한 순간."""
+        return self.end_s <= self.start_s
 
 
 @dataclass
@@ -59,6 +68,8 @@ class Track:
     label: str
     spans: list[Span] = field(default_factory=list)
     status: str = ""  # 구간 대신 보여 줄 설명
+    invalid: int = 0  # 시간이 잘못되어 놓지 않은 항목 수
+    lanes: int = 1  # 쓰는 줄 수. 그릴 때마다 모든 구간을 세지 않게 한 번 계산해 둔다
 
 
 def _clock(seconds: float) -> str:
@@ -74,7 +85,7 @@ def _observed(
     items: Sequence[tuple[float, float, str]], name: str, *, faint: bool = False
 ) -> list[Span]:
     return [
-        Span(start, end, f"{_range(start, end)} {name}: {text}", faint=faint)
+        Span(start, end, f"{_range(start, end)} {name}: {text}", faint=faint, text=text)
         for start, end, text in items
     ]
 
@@ -141,6 +152,7 @@ def _candidate_track(issues: Sequence[Issue]) -> Track:
             issue_id=i.id,
             verdict=i.verdict,
             review=i.review_status,
+            text=ISSUE_KIND_LABELS[i.kind],
         )
         for i in sorted(issues, key=lambda i: (i.start_s, i.end_s, i.id))
     ]
@@ -165,6 +177,7 @@ def _gap_track(notes: Sequence[AnalysisNote]) -> Track:
             f"{_range(note.start_s, note.end_s)} "
             f"[{NOTE_SOURCE_LABELS[note.source]} · {category}] {note.message}",
             faint=note.code is NoteCode.SPEECH_MAYBE_MISSED,
+            text=category,
         ))
     # 넓은 구간을 먼저 놓아 그 안의 좁은 구간이 가려지지 않게 한다
     track.spans.sort(key=lambda s: -(s.end_s - s.start_s))
@@ -177,17 +190,57 @@ def _gap_track(notes: Sequence[AnalysisNote]) -> Track:
     return track
 
 
+def _with_lanes(spans: list[Span]) -> list[Span]:
+    """겹치는 구간을 두 줄에 나눠 놓는다. 목록의 순서(그리는 순서)와 시간은 바꾸지 않는다."""
+    ends = [float("-inf"), float("-inf")]
+    placed = list(spans)
+    for index in sorted(range(len(spans)), key=lambda i: (spans[i].start_s, spans[i].end_s, i)):
+        span = spans[index]
+        lane = next((n for n, end in enumerate(ends) if span.start_s >= end), None)
+        overflow = lane is None
+        lane = 1 if lane is None else lane
+        ends[lane] = max(ends[lane], span.end_s)
+        placed[index] = replace(span, lane=lane, overflow=overflow)
+    return placed
+
+
+def _is_valid(span: Span, duration_s: float | None) -> bool:
+    if not (math.isfinite(span.start_s) and math.isfinite(span.end_s)):
+        return False
+    if span.start_s < 0 or span.end_s < span.start_s:
+        return False
+    # 끝이 길이를 조금 넘는 것은 인식 결과에서 흔하므로 두고, 시작이 영상 밖인 것을 잘못으로 본다
+    return duration_s is None or duration_s <= 0 or span.start_s <= duration_s
+
+
+def _finish(track: Track, duration_s: float | None) -> Track:
+    """잘못된 시간의 항목은 안으로 옮겨 정상처럼 보이게 하지 않고, 빼고 건수를 남긴다."""
+    valid = [span for span in track.spans if _is_valid(span, duration_s)]
+    track.invalid = len(track.spans) - len(valid)
+    track.spans = _with_lanes(valid)
+    track.lanes = 1 + max((span.lane for span in track.spans), default=0)
+    if track.invalid and not valid:
+        wrong = f"시간이 잘못된 항목 {track.invalid}건 · 표시하지 않음"
+        track.status = f"{track.status} · {wrong}" if track.status else wrong
+    return track
+
+
 def build_tracks(
     data: CompareData | None,
     issues: Sequence[Issue],
     notes: Sequence[AnalysisNote],
     source: SubtitleSource,
+    *,
+    duration_s: float | None = None,
 ) -> list[Track]:
     codes = {n.code for n in notes}
     return [
-        _speech_track(data, codes),
-        _screen_track(data, codes),
-        _subtitle_track(data, source),
-        _candidate_track(issues),
-        _gap_track(notes),
+        _finish(track, duration_s)
+        for track in (
+            _speech_track(data, codes),
+            _screen_track(data, codes),
+            _subtitle_track(data, source),
+            _candidate_track(issues),
+            _gap_track(notes),
+        )
     ]
