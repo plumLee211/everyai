@@ -19,6 +19,7 @@ import shutil
 import sqlite3
 import time
 import traceback
+import wave
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -103,6 +104,21 @@ class StageEvent:
 
 
 _NO_SUBTITLE_FILE = "자막 파일을 등록하지 않았습니다."
+
+
+def _clock(seconds: float) -> str:
+    minutes, secs = divmod(int(seconds), 60)
+    return f"{minutes:02d}:{secs:02d}"
+
+
+def _wav_seconds(path: Path) -> float | None:
+    """추출한 음성의 길이. 읽을 수 없으면 None이며, 길이를 짐작하지 않는다."""
+    try:
+        with wave.open(str(path), "rb") as audio:
+            rate = audio.getframerate()
+            return audio.getnframes() / rate if rate else None
+    except (OSError, EOFError, wave.Error):
+        return None
 
 
 class RegionAction(StrEnum):
@@ -404,6 +420,12 @@ class AnalysisPipeline:
         audio: Path | None = None
         if info.has_audio:
             audio = extract_audio(path, work / "audio.wav", cancel=cancel)
+            heard_until = _wav_seconds(audio)
+            if heard_until is not None:
+                self._note_early_end(
+                    notes, NoteSource.STT, ("소리를", "소리가", "음성은"),
+                    heard_until, info.duration_s,
+                )
         self._measure(session_id, Stage.MEDIA_PREPARE, media_started)
         self._emit(Stage.MEDIA_PREPARE, "DONE", 1.0, "영상 준비를 마쳤습니다.")
         cancel.raise_if_cancelled()
@@ -472,6 +494,12 @@ class AnalysisPipeline:
         full_obs, hit = self._ocr_pass(path, info, sha, "full", None, cfg.screen_ocr_fps,
                                        cancel, 0, passes)
         hits.append(hit)
+        # 관측은 글자가 없는 프레임도 하나씩 남는다(캐시에도). 마지막 프레임이 읽은 끝이다
+        seen_until = full_obs[-1].t + 1.0 / cfg.screen_ocr_fps if full_obs else 0.0
+        self._note_early_end(
+            notes, NoteSource.OCR, ("화면을", "화면이", "화면 글자는"),
+            seen_until, info.duration_s,
+        )
         full = merge_observations(full_obs, cfg, 1.0 / cfg.screen_ocr_fps)
         if not full.texts and not full.uncertain:
             notes.append(AnalysisNote(
@@ -604,6 +632,30 @@ class AnalysisPipeline:
         return gaps
 
     # ----- OCR -----
+
+    def _note_early_end(
+        self,
+        notes: list[AnalysisNote],
+        source: NoteSource,
+        words: tuple[str, str, str],  # (읽은 것을, 먼저 끝났을 것이, 점검하지 않은 것은)
+        read_until: float,
+        duration: float,
+    ) -> None:
+        """영상 길이보다 일찍까지만 읽었으면 남은 시간을 미분석으로 남긴다.
+
+        뒤가 끊긴 파일에서 ffmpeg가 경고만 남기고 정상 종료할 수 있다. 소리나 화면이 원래 먼저
+        끝나는 영상과는 구분할 수 없으므로 원인은 단정하지 않는다.
+        """
+        if duration - read_until <= self._config.source_short_tolerance_s:
+            return
+        read, ended, unchecked = words
+        notes.append(AnalysisNote(
+            NoteCode.SOURCE_ENDS_EARLY, source,
+            f"{read} 영상 길이({_clock(duration)})보다 이른 {_clock(read_until)}까지만 "
+            f"읽었습니다. 파일이 끊겼거나 {ended} 먼저 끝났을 수 있습니다. "
+            f"이후의 {unchecked} 점검하지 않았습니다.",
+            read_until, duration,
+        ))
 
     def _ocr_pass(
         self,

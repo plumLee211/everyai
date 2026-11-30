@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import csv
 import sqlite3
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
+from barrierfree.analysis.timeline_tracks import TrackId, build_tracks
 from barrierfree.dev_artifacts import DevArtifacts
 from barrierfree.models import AnalysisNote, NoteCode, NoteSource, SpeechSegment
-from barrierfree.pipeline import RegionAction, RegionDecision
+from barrierfree.pipeline import PipelineError, RegionAction, RegionDecision
 from barrierfree.review_state import ExportError, ReviewState
 from barrierfree.storage import db as db_module
 from barrierfree.storage.cache import FileCache
@@ -435,3 +438,139 @@ def test_region_without_subtitles_leaves_the_subtitle_comparison_unchecked(
     shown = ReviewState(env.repo, session_id).notices()
     assert sum("자막 파일을 등록하지 않았습니다" in n for n in shown) == 1
     assert not any("자막이 없는 영상" in n for n in shown)  # 화면용 대체 문구가 겹치지 않는다
+
+
+# ---------- 음성·화면이 영상 길이보다 일찍 끝남 (ACC-12) ----------
+
+_EARLY = "SOURCE_ENDS_EARLY"
+
+
+class _FramesUntil(fixtures.Scenes):
+    """`until`초까지만 프레임을 준다. 뒤가 끊긴 파일에서 ffmpeg가 주는 모습이다."""
+
+    def __init__(self, until: float) -> None:
+        super().__init__()
+        self.until = until
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        for t, frame in super().__call__(*args, **kwargs):
+            if t < self.until:
+                yield t, frame
+
+
+def _ends(notes: list[AnalysisNote]) -> dict[NoteSource, AnalysisNote]:
+    return {n.source: n for n in notes if n.code.value == _EARLY}
+
+
+def _analyze_with(
+    env: SimpleNamespace, video: Path, frames: Any = None
+) -> tuple[str, list[AnalysisNote]]:
+    pipeline = fixtures.build(
+        env, fixtures.FakeStt(fixtures.SPEECH), fixtures.FakeOcr(),
+        fixtures.Scenes() if frames is None else frames,
+    )
+    result = pipeline.run(video, fixtures.srt_for(env, fixtures.SENTENCES))
+    return result.session_id, env.repo.list_notes(result.session_id)
+
+
+@pytest.fixture
+def audio_ends_early(tmp_path: Path, ffmpeg_exe: str, video_encoder: str) -> Path:
+    """화면은 20초, 소리는 8초인 영상."""
+    out = tmp_path / "short_audio.mp4"
+    subprocess.run(
+        [ffmpeg_exe, "-v", "error", "-y",
+         "-f", "lavfi", "-i", "testsrc=size=640x360:rate=10:duration=20",
+         "-f", "lavfi", "-i", "sine=frequency=440:duration=8",
+         "-c:v", video_encoder, "-pix_fmt", "yuv420p", "-c:a", "aac", str(out)],
+        check=True, capture_output=True,
+    )
+    return out
+
+
+def test_speech_that_ends_before_the_video_is_recorded_as_unchecked(
+    env: SimpleNamespace, audio_ends_early: Path
+) -> None:
+    _, notes = _analyze_with(env, audio_ends_early)
+
+    ends = _ends(notes)
+    assert set(ends) == {NoteSource.STT}  # 화면은 끝까지 읽었다
+    note = ends[NoteSource.STT]
+    assert note.start_s == pytest.approx(8.0, abs=0.5) and note.end_s == pytest.approx(20, abs=0.5)
+    # 원인은 알 수 없으므로 단정하지 않고, 점검하지 않았다는 사실은 분명히 한다
+    assert "수 있습니다" in note.message and "점검하지 않았습니다" in note.message
+
+
+def test_frames_that_end_before_the_video_are_recorded_as_unchecked(
+    env: SimpleNamespace, make_video: MakeVideo
+) -> None:
+    _, notes = _analyze_with(env, make_video(seconds=20), _FramesUntil(8.0))
+
+    ends = _ends(notes)
+    assert set(ends) == {NoteSource.OCR}
+    assert (ends[NoteSource.OCR].start_s, ends[NoteSource.OCR].end_s) == pytest.approx(
+        (8.0, 20.0), abs=0.5
+    )
+
+
+@pytest.mark.parametrize("frames_until", [20.0, 18.5], ids=["whole", "within-tolerance"])
+def test_a_video_read_to_the_end_gets_no_early_end_note(
+    env: SimpleNamespace, make_video: MakeVideo, frames_until: float
+) -> None:
+    _, notes = _analyze_with(env, make_video(seconds=20), _FramesUntil(frames_until))
+    assert _ends(notes) == {}
+
+
+def test_the_early_end_is_reported_again_when_results_come_from_the_cache(
+    env: SimpleNamespace, audio_ends_early: Path
+) -> None:
+    _, first = _analyze_with(env, audio_ends_early, _FramesUntil(8.0))
+    again = _FramesUntil(20.0)  # 캐시를 쓰면 프레임을 다시 읽지 않는다
+    _, second = _analyze_with(env, audio_ends_early, again)
+
+    assert again.calls == []
+    assert set(_ends(first)) == set(_ends(second)) == {NoteSource.STT, NoteSource.OCR}
+
+
+def test_the_review_and_the_state_file_show_the_unread_end(
+    env: SimpleNamespace, make_video: MakeVideo
+) -> None:
+    session, _ = _analyze_with(env, make_video(seconds=20), _FramesUntil(8.0))
+    state = ReviewState(env.repo, session, data_dir=env.data)
+
+    notices = state.notices()
+    assert "점검하지 못한 구간이 있습니다" in notices[0]
+    assert any("미분석 00:08~00:20" in line for line in notices)
+    gap = next(
+        t for t in build_tracks(state.compare_data(), state.issues, state.notes(),
+                                state.session.subtitle_source, duration_s=20.0)
+        if t.id is TrackId.GAP
+    )
+    assert any(span.start_s == pytest.approx(8.0, abs=0.5) for span in gap.spans)
+    out = export_notes_csv(env.repo, session, env.tmp / "result.csv")
+    assert any("[미분석]" in cell and "화면" in cell for row in _rows(out) for cell in row)
+
+
+def test_a_cut_off_file_never_completes_silently(
+    env: SimpleNamespace, tmp_path: Path, make_video: MakeVideo, ffmpeg_exe: str
+) -> None:
+    """헤더가 앞에 있는 MP4의 뒤를 잘라낸다. ffmpeg 버전에 따라 오류로 끝나거나,
+    경고만 남기고 정상 종료한다. 어느 쪽이든 안내 없는 완료는 아니어야 한다."""
+    whole = make_video(seconds=20)
+    front = tmp_path / "front.mp4"
+    subprocess.run(
+        [ffmpeg_exe, "-v", "error", "-y", "-i", str(whole), "-c", "copy",
+         "-movflags", "+faststart", str(front)],
+        check=True, capture_output=True,
+    )
+    cut = tmp_path / "cut.mp4"
+    data = front.read_bytes()
+    cut.write_bytes(data[: int(len(data) * 0.4)])
+    pipeline = fixtures.build(
+        env, fixtures.FakeStt(fixtures.SPEECH), fixtures.FakeOcr(), None  # 진짜 프레임 공급
+    )
+
+    try:
+        result = pipeline.run(cut)
+    except PipelineError:
+        return
+    assert _ends(env.repo.list_notes(result.session_id))
