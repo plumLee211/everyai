@@ -38,12 +38,13 @@ from barrierfree.review_state import ExportError, ReviewState, SaveError
 from barrierfree.storage.compare_data import save_compare_data
 from barrierfree.storage.repository import Repository
 from barrierfree.storage.suggestion_store import (
+    MAX_TEXT_CHARS,
     SuggestionFileError,
     load_edits,
     save_edit,
     suggestions_path,
 )
-from barrierfree.ui.review_page import ReviewPage
+from barrierfree.ui.review_page import ReviewPage, uncertainty_text
 from tests.fakes import FakeDialogs, FakePlayer, make_state
 
 CFG = AnalysisConfig()
@@ -366,3 +367,72 @@ def test_a_failed_save_keeps_the_text_for_this_screen_and_the_export(
     assert state.suggestion_edit(first) == "남아야 하는 문구"
     out = state.export_csv(tmp_path / "y.csv")
     assert "남아야 하는 문구" in out.read_text(encoding="utf-8-sig")
+
+
+# ---------- 리뷰에서 확인한 문제 ----------
+
+
+@pytest.mark.parametrize("confidence", [0.0, 0.4, 0.49])
+def test_what_the_detail_calls_uncertain_gets_no_candidate(confidence: float) -> None:
+    """상세가 '인식이 불확실합니다'라고 하는 항목에 문구를 제안하면 서로 어긋난다."""
+    issue = Issue(source=IssueSource.M1, kind=IssueKind.SUBTITLE_MISSING, verdict=Verdict.ERROR,
+                  start_s=0, end_s=4, reason="r", speech_text="흐릿하게 들린 말",
+                  confidence=confidence)
+    assert uncertainty_text(issue)
+    result = suggest(issue, SubtitleSource.FILE)
+    assert result.candidate is None and result.kind is SuggestionKind.CHECK_SOURCE
+
+
+def test_uncertain_values_are_still_shown_side_by_side() -> None:
+    issue = _m1("신청은 3월 5일까지입니다", "신청 마감 3월 6일", logprob=-0.9)
+    assert uncertainty_text(issue)
+    result = suggest(issue, SubtitleSource.FILE)
+    assert result.kind is SuggestionKind.CHECK_VALUES and result.candidate is None
+    assert any("3월 6일" in line for line in result.evidence)
+
+
+def test_narration_without_nearby_transcript_does_not_claim_silence() -> None:
+    issue = _screen("문의 02-123-4567", [_speech("안내를 마칩니다", 100.0, 104.0)])
+    assert issue.speech_text is None
+    assert "말이 없었다는 뜻은 아닙니다" in "\n".join(suggest(issue, SubtitleSource.FILE).evidence)
+
+
+def test_a_save_failure_stays_visible_when_the_candidate_is_shown_again(
+    qtbot: QtBot, repo: Repository
+) -> None:
+    page = ReviewPage(FakeDialogs(), FakePlayer)
+    qtbot.addWidget(page)
+    page.load(make_state(repo, _issues()), None)  # 저장할 위치가 없어 저장이 실패한다
+    page.table_view.selectRow(0)
+    page.suggestion_panel.editor.setPlainText("저장되지 않는 문구")
+    page.flush_edits()
+    page.confirm_button.click()  # 같은 후보를 다시 그린다
+    assert "저장" in page.suggestion_panel.error_label.text()
+    page.table_view.selectRow(2)  # 실패한 입력이 다른 후보의 저장으로 넘어가지 않는다
+    assert page.suggestion_panel.error_label.text() == ""
+    page.table_view.selectRow(0)
+    assert page.suggestion_panel.editor.toPlainText() == "저장되지 않는 문구"
+    assert "저장" in page.suggestion_panel.error_label.text()
+
+
+def test_a_very_long_edit_is_the_same_on_screen_and_after_reopening(env: Env) -> None:
+    first = env.state.issues[0].id
+    env.state.save_suggestion_text(first, "가" * (MAX_TEXT_CHARS + 10))
+    assert env.state.suggestion_edit(first) == env.edits()[first]
+
+
+def test_an_emptied_suggestion_is_exported_as_emptied(env: Env, tmp_path: Path) -> None:
+    env.page.table_view.selectRow(0)
+    env.panel.editor.setPlainText("")
+    env.page.flush_edits()
+    first = _export(env, tmp_path)[0]
+    assert (first["제안 문구"], first["제안 수정 여부"]) == ("", "사용자가 비움")
+
+
+def test_the_export_error_says_which_file_to_move(env: Env, tmp_path: Path) -> None:
+    path = suggestions_path(env.data, env.session)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("깨진 파일", encoding="utf-8")
+    state = env.open()
+    with pytest.raises(ExportError, match=path.name):
+        state.export_csv(tmp_path / "x.csv")

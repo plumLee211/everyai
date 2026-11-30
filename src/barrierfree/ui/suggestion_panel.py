@@ -114,6 +114,7 @@ class SuggestionPanel(QFrame):
     ) -> None:
         """다른 후보를 보이기 전에 고치던 문구를 먼저 저장한다."""
         self.flush()
+        self._dirty = False  # 저장에 실패한 글은 검수 상태가 보관한다. 다음 후보로 넘기지 않는다
         self._issue_id = issue_id if suggestion is not None else None
         self._save = save
         candidate = suggestion.candidate if suggestion is not None else None

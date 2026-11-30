@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from barrierfree.analysis.compare_rows import CompareData
+from barrierfree.analysis.suggestions import is_uncertain
 from barrierfree.analysis.timeline_tracks import build_tracks
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
@@ -68,7 +69,6 @@ NO_CANDIDATES = (
     "검수 후보가 0건입니다. 문제가 없다는 뜻이 아닙니다. "
     "위의 분석 안내와 '대조 보기'를 확인하세요."
 )
-_UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'을 함께 알린다(D-07 미확정, 임시값)
 
 
 class PlayerLike(Protocol):
@@ -84,10 +84,7 @@ class PlayerLike(Protocol):
 
 def uncertainty_text(issue: Issue) -> str:
     """불확실하면 그 사실을 알린다. 신뢰도 수치는 오류 확률처럼 읽혀 화면에 보이지 않는다."""
-    uncertain = issue.verdict is Verdict.UNDETERMINED or (
-        issue.confidence is not None and issue.confidence < _UNCERTAIN_BELOW
-    )
-    return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if uncertain else ""
+    return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if is_uncertain(issue) else ""
 
 
 class ReviewPage(QWidget):
@@ -502,7 +499,7 @@ class ReviewPage(QWidget):
             issue_id=issue.id,
             edited=self._state.suggestion_edit(issue.id),
             save=self._state.save_suggestion_text,
-            error=self._state.suggestion_error,
+            error=self._state.suggestion_error_for(issue.id),
         )
 
     # ----- 검수 -----

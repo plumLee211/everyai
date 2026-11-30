@@ -38,6 +38,7 @@ CANDIDATE_CAUTION = (
     "인식한 글자를 옮긴 것이라 틀린 글자가 있을 수 있습니다."
 )
 NARRATION_PREFIX = "화면 안내: "
+_UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'로 본다(D-07 미확정, 임시값)
 _NARRATION_KINDS = {
     IssueKind.SCREEN_ONLY_INFO,
     IssueKind.ALWAYS_ON_SCREEN,
@@ -52,6 +53,13 @@ class Suggestion:
     evidence: list[str] = field(default_factory=list)
     candidate: str | None = None  # None이면 문구를 제안하지 않는다
     caution: str = ""
+
+
+def is_uncertain(issue: Issue) -> bool:
+    """인식이 불확실한 후보인가. 상세의 안내와 제안이 같은 기준을 쓴다."""
+    return issue.verdict is Verdict.UNDETERMINED or (
+        issue.confidence is not None and issue.confidence < _UNCERTAIN_BELOW
+    )
 
 
 def direction_label(issue: Issue) -> str:
@@ -116,7 +124,11 @@ def _subtitle_caution(source: SubtitleSource) -> str:
 def _narration(issue: Issue, speech: Sequence[SpeechSegment] | None) -> Suggestion:
     text = (issue.comparison_text or "").strip()
     evidence = [f"화면 글자: {text or '—'}", *_value_lines(issue)]
-    evidence.append(f"가까이서 받아쓴 음성: {issue.speech_text or '받아쓴 글자 없음'}")
+    evidence.append(
+        f"가까이서 받아쓴 음성: {issue.speech_text}"
+        if issue.speech_text
+        else "가까이서 받아쓴 글자가 없습니다(말이 없었다는 뜻은 아닙니다)."
+    )
     if issue.evidence.get("also_in_subtitle"):
         evidence.append("같은 내용이 자막에도 있습니다.")
     duration = max(0.0, issue.end_s - issue.start_s)
@@ -146,6 +158,20 @@ def suggest(
     speech: Sequence[SpeechSegment] | None = None,
 ) -> Suggestion:
     """후보 한 건의 제안. `speech`는 대조 자료의 받아쓰기이며 없으면 시간 측정을 생략한다."""
+    result = _by_kind(issue, source, speech)
+    if result.candidate is None or not is_uncertain(issue):
+        return result
+    # 문구를 낼 종류라도 인식이 불확실하면 내지 않는다. 근거는 그대로 보인다.
+    return Suggestion(
+        SuggestionKind.CHECK_SOURCE,
+        "인식이 불확실해 문구를 제안하지 않습니다. 원본 영상을 확인해 주세요.",
+        result.evidence,
+    )
+
+
+def _by_kind(
+    issue: Issue, source: SubtitleSource, speech: Sequence[SpeechSegment] | None
+) -> Suggestion:
     heard = f"음성 인식: {issue.speech_text or '—'}"
     shown_title = "자막" if issue.source is IssueSource.M1 else "화면 글자"
     shown = f"{shown_title}: {issue.comparison_text or '확인한 것 없음'}"

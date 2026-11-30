@@ -147,7 +147,8 @@ def _suggestion_cells(
         return [direction, "", "", ""]
     suggestion = suggest(issue, source, speech)
     if edited is not None:
-        return [direction, suggestion.kind.value, _safe(edited), "사용자 수정"]
+        state = "사용자 수정" if edited.strip() else "사용자가 비움"
+        return [direction, suggestion.kind.value, _safe(edited), state]
     if suggestion.candidate is None:
         return [direction, suggestion.kind.value, "", ""]
     return [direction, suggestion.kind.value, _safe(suggestion.candidate), "자동 후보(미수정)"]

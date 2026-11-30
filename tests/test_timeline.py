@@ -79,7 +79,7 @@ def test_only_observed_intervals_become_spans() -> None:
     ]
     assert [(s.start_s, s.end_s) for s in tracks[TrackId.SUBTITLE].spans] == [(10.0, 20.0)]
     assert tracks[TrackId.SUBTITLE].label == "자막 파일"
-    assert tracks[TrackId.GAP].spans == [] and tracks[TrackId.GAP].status == ""
+    assert tracks[TrackId.GAP].spans == []
 
 
 @pytest.mark.parametrize(
@@ -248,3 +248,17 @@ def test_reviewing_updates_the_mark_on_the_timeline(page) -> None:  # noqa: ANN0
     widget.dismiss_button.click()
     assert _marks(widget).spans[0].review is ReviewStatus.DISMISSED
     assert widget.timeline.canvas.selected == widget.selected_issue_id
+
+
+@pytest.mark.parametrize(
+    "code",
+    [NoteCode.SPEECH_CHECK_FAILED, NoteCode.SUBTITLE_PARTIAL, NoteCode.COMPARE_DATA_FAILED],
+)
+def test_a_gap_without_a_time_does_not_leave_the_gap_track_blank(code: NoteCode) -> None:
+    track = _tracks(notes=[_note(code)])[TrackId.GAP]
+    assert track.spans == [] and "특정할 수 없는 안내 1건" in track.status
+
+
+def test_an_empty_gap_track_does_not_read_as_fully_checked() -> None:
+    status = _tracks()[TrackId.GAP].status
+    assert "모두 점검했다는 뜻 아님" in status
