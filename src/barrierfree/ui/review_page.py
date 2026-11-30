@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from PyQt6.QtCore import QItemSelection, Qt, QTimer, pyqtSignal
+from PyQt6.QtCore import QItemSelection, QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QResizeEvent
 from PyQt6.QtWidgets import (
     QAbstractItemView,
@@ -78,6 +78,11 @@ _MAIN_MIN_HEIGHT = 450  # 영상·타임라인과 후보 패널. 상세가 들�
 _VIDEO_MIN_HEIGHT = 200
 _LIST_ROWS = 3  # 선택했을 때도 목록에 보일 후보 수
 _DETAIL_MIN_SPACE = 230  # 목록을 늘려도 상세에 남길 높이
+_SUMMARY_WIDTH = 420
+# 비교 자료가 비어 있다는 사실도 근거다. 상자를 숨기면 '문제 없음'으로 읽힐 수 있다
+_NO_SPEECH_NEARBY = "이 후보에서 보여 줄 받아쓴 글자가 없습니다. 말이 없었다는 뜻은 아닙니다."
+_NO_SUBTITLE_FOUND = "이 구간에서 대응하는 자막을 찾지 못했습니다."
+_NO_SCREEN_TEXT = "이 후보에서 보여 줄 화면 글자가 없습니다."
 _DETAIL_SCROLL_MIN_HEIGHT = 70
 _HINT_HEIGHT = 48
 _UNLIMITED = 16_777_215
@@ -209,9 +214,10 @@ class ReviewPage(QWidget):
         self.timeline = AnalysisTimeline()
         self.suggestion_panel = SuggestionPanel()
         self.source_warning_label = QLabel("")
-        self.summary_panel = QWidget()
+        # 요약은 팝오버다. 화면 높이에 여유가 거의 없어, 배치 안에 펼치면 판정 버튼이 밀려난다
+        self.summary_panel = QFrame(self, Qt.WindowType.Popup)
+        self.summary_panel.setObjectName("SummaryPopup")
         self.summary_button = QPushButton("분석 요약")
-        self.summary_button.setCheckable(True)
         self.filter_button = QPushButton("필터")
         self.filter_button.setCheckable(True)
         self.filter_row = QWidget()
@@ -290,7 +296,7 @@ class ReviewPage(QWidget):
         self.new_analysis_button.clicked.connect(self.new_analysis_requested.emit)
         self.export_action.triggered.connect(self._export)
         self.metrics_action.triggered.connect(self._export_metrics)
-        self.summary_button.toggled.connect(self._toggle_summary)
+        self.summary_button.clicked.connect(self._toggle_summary)
         self.filter_button.toggled.connect(self._toggle_filters)
         self.filter_reset_button.clicked.connect(self._reset_filters)
         self.limits_button.clicked.connect(self._show_limits)
@@ -332,7 +338,7 @@ class ReviewPage(QWidget):
         layout.setSpacing(6)
         layout.addLayout(self._build_header())
         layout.addLayout(self._build_progress())
-        layout.addWidget(self._build_summary())
+        self._build_summary()
         layout.addWidget(self.notices)
         layout.addWidget(self._build_main(), 1)
 
@@ -386,25 +392,20 @@ class ReviewPage(QWidget):
         self.progress_label.setSizePolicy(policy)
         return row
 
-    def _build_summary(self) -> QWidget:
-        row = QHBoxLayout(self.summary_panel)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(10)
-        for title, label, stretch in (
-            ("자동 판정별 후보", self.verdict_summary_label, 2),
-            ("점검 방향별 후보", self.direction_label, 2),
-            ("입력 자료 상태", self.sources_label, 5),
+    def _build_summary(self) -> None:
+        column = QVBoxLayout(self.summary_panel)
+        column.setContentsMargins(14, 12, 14, 12)
+        column.setSpacing(4)
+        for title, label in (
+            ("자동 판정별 후보", self.verdict_summary_label),
+            ("점검 방향별 후보", self.direction_label),
+            ("입력 자료 상태", self.sources_label),
         ):
-            card = theme.card((12, 6, 12, 6), 2)
-            column = card.layout()
-            assert isinstance(column, QVBoxLayout)
-            column.addWidget(theme.shrinkable(theme.role(QLabel(title), "caption")))
+            column.addWidget(theme.role(QLabel(title), "section"))
             label.setWordWrap(True)
-            column.addWidget(theme.shrinkable(label))
-            column.addStretch(1)
-            row.addWidget(card, stretch)
-        self.summary_panel.setHidden(True)
-        return self.summary_panel
+            column.addWidget(label)
+            column.addSpacing(6)
+        self.summary_panel.setFixedWidth(_SUMMARY_WIDTH)
 
     def _build_main(self) -> QSplitter:
         work = QWidget()
@@ -563,9 +564,15 @@ class ReviewPage(QWidget):
 
     # ----- 접고 펼치기 -----
 
-    def _toggle_summary(self, is_open: bool) -> None:
-        self.summary_panel.setHidden(not is_open)
-        if not self._loading and self._state is not None:
+    def _toggle_summary(self) -> None:
+        if self.summary_panel.isVisible():
+            self.summary_panel.hide()
+            return
+        self.summary_panel.adjustSize()
+        below = self.summary_button.mapToGlobal(QPoint(0, self.summary_button.height() + 4))
+        self.summary_panel.move(below)
+        self.summary_panel.show()  # 바깥을 누르거나 Esc를 누르면 닫힌다
+        if self._state is not None:
             self.activity.emit()
 
     def _toggle_filters(self, is_open: bool) -> None:
@@ -593,6 +600,7 @@ class ReviewPage(QWidget):
 
     def pause_playback(self) -> None:
         """검수 화면을 떠날 때 재생을 멈춘다."""
+        self.summary_panel.hide()
         self.player.pause()
         self.flush_edits()
 
@@ -632,7 +640,7 @@ class ReviewPage(QWidget):
         )
         self.video_name_label.setText(title)
         self.video_name_label.setToolTip(Qt.convertFromPlainText(title))
-        self.summary_button.setChecked(False)
+        self.summary_panel.hide()
         self.filter_button.setChecked(False)
         self._refresh_filter_button()
         self.notices.set_text("\n".join(state.notices()))
@@ -795,12 +803,14 @@ class ReviewPage(QWidget):
         self.compare_title_label.setText(
             "화면 글자" if screen else subtitle.get(source, "자막") if source else "자막"
         )
-        for label, text in (
-            (self.speech_label, issue.speech_text),
-            (self.compare_label, issue.comparison_text),
-        ):
-            label.setText(text or "")
-            self._material_boxes[label].setHidden(not text)  # 원문이 없는 상자는 두지 않는다
+        self.speech_label.setText(issue.speech_text or _NO_SPEECH_NEARBY)
+        self.compare_label.setText(
+            issue.comparison_text or (_NO_SCREEN_TEXT if screen else _NO_SUBTITLE_FOUND)
+        )
+        # 화면 의존 표현은 화면 글자와 비교한 후보가 아니라서 그 상자가 없다
+        self._material_boxes[self.compare_label].setHidden(
+            issue.source is IssueSource.M2_SCREEN_DEPENDENT and not issue.comparison_text
+        )
         self.verdict_label.setText(f"자동 판정: {VERDICT_LABELS[issue.verdict]}")
         uncertainty = uncertainty_text(issue)
         self.confidence_label.setText(uncertainty)

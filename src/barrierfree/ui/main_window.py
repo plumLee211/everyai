@@ -191,7 +191,8 @@ class MainWindow(QMainWindow):
         row.setSpacing(14)
         self.menu_button.setToolTip("작업, 설정, 최근 작업을 펼치거나 접습니다.")
         self.menu_button.setAccessibleName("작업 메뉴 펼치기·접기")
-        self.menu_button.clicked.connect(self._toggle_sidebar)
+        self.menu_button.setCheckable(True)  # 펼쳐 있는지가 모양과 읽기 도구에 보인다
+        self.menu_button.toggled.connect(self._toggle_sidebar)
         row.addWidget(self.menu_button)
         row.addWidget(self.product_label)
         row.addWidget(self.work_label)
@@ -229,8 +230,8 @@ class MainWindow(QMainWindow):
         col.addStretch(1)
         return side
 
-    def _toggle_sidebar(self) -> None:
-        self.sidebar.setHidden(not self.sidebar.isHidden())
+    def _toggle_sidebar(self, is_open: bool) -> None:
+        self.sidebar.setHidden(not is_open)
 
     def _refresh_recent(self) -> None:
         """사이드바 '최근 작업'을 실제 분석 기록(완료된 세션)으로 채운다."""
@@ -306,6 +307,9 @@ class MainWindow(QMainWindow):
         reviewing = stage == STAGE_REVIEW
         self.stage_label.setHidden(reviewing)  # 검수 화면은 자체 제목 줄을 쓴다
         # 검수 화면은 영상과 후보에 자리를 쓴다. 사이드바는 [메뉴]로 펼친다
+        self.menu_button.blockSignals(True)
+        self.menu_button.setChecked(False)
+        self.menu_button.blockSignals(False)
         self.sidebar.setHidden(reviewing)
         self.menu_button.setHidden(not reviewing)
         self.work_label.setHidden(reviewing)  # 파일 이름은 검수 제목 한 곳에만 둔다

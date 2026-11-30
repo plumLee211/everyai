@@ -138,6 +138,7 @@ QPushButton[variant="link"] {{ border: 0; background: transparent; color: {c["mu
 QPushButton[variant="link"]:hover {{ color: {c["primary"]}; background: transparent; }}
 QPushButton:focus {{ border: 1px solid {c["primary"]}; }}
 QPushButton[compact="true"] {{ padding: 3px 10px; border-radius: 6px; }}
+QPushButton:checked {{ background: {c["primary_weak"]}; color: {c["primary"]}; }}
 
 /* ---- 입력 ---- */
 QLineEdit, QComboBox {{
@@ -186,6 +187,11 @@ QHeaderView::section {{ background: transparent; border: 0; color: {c["muted"]};
 QScrollArea#ReviewScroll, QScrollArea#DetailScroll, QScrollArea#NoticeBox {{
     background: transparent; border: 0; }}
 #DetailScrollBody {{ background: transparent; }}
+
+/* ---- 분석 요약 팝오버 ---- */
+#SummaryPopup {{ background: {c["surface"]}; border: 1px solid {c["border"]};
+    border-radius: 10px; }}
+#SummaryPopup QLabel {{ background: transparent; }}
 
 /* ---- 메뉴 ---- */
 QMenu {{ background: {c["surface"]}; border: 1px solid {c["border"]}; padding: 4px; }}

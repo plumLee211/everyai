@@ -445,15 +445,39 @@ def test_the_materials_name_where_they_came_from(
     assert page.compare_title_label.text() == "화면 글자"
 
 
-def test_an_empty_material_box_is_hidden(open_page: Open) -> None:
-    only_speech = Issue(
-        source=IssueSource.M1, kind=IssueKind.SUBTITLE_MISSING, verdict=Verdict.ERROR,
-        start_s=1, end_s=2, reason="대응하는 자막을 찾지 못했습니다.", speech_text="말",
+def _finding(kind: IssueKind, source: IssueSource, **texts: str | None) -> Issue:
+    verdict = Verdict.UNDETERMINED if kind is IssueKind.STT_UNCERTAIN else Verdict.REVIEW_REQUIRED
+    return Issue(
+        source=source, kind=kind, verdict=verdict, start_s=1, end_s=2, reason="사유",
+        speech_text=texts.get("speech"), comparison_text=texts.get("shown"),
     )
-    page = open_page([only_speech])
+
+
+@pytest.mark.parametrize("kind", [IssueKind.SUBTITLE_MISSING, IssueKind.STT_UNCERTAIN])
+def test_a_subtitle_that_was_not_found_is_said_not_hidden(
+    open_page: Open, kind: IssueKind
+) -> None:
+    """판단 불가로 낮춘 후보는 사유가 원래 이유를 말하지 않는다. 상자를 숨기면 사실이 사라진다."""
+    page = open_page([_finding(kind, IssueSource.M1, speech="말")])
+    page.table_view.selectRow(0)
+    box = page.compare_label.parentWidget()
+    assert box is not None and not box.isHidden()
+    assert "대응하는 자막을 찾지 못했습니다" in page.compare_label.text()
+
+
+def test_missing_transcript_near_screen_text_does_not_read_as_silence(open_page: Open) -> None:
+    page = open_page([_finding(IssueKind.SCREEN_ONLY_INFO, IssueSource.M2, shown="화면 글")])
+    page.table_view.selectRow(0)
+    text = page.speech_label.text()
+    assert "받아쓴 글자가 없습니다" in text and "말이 없었다는 뜻은 아닙니다" in text
+
+
+def test_a_screen_dependent_phrase_has_no_screen_text_box(open_page: Open) -> None:
+    page = open_page(
+        [_finding(IssueKind.SCREEN_DEPENDENT, IssueSource.M2_SCREEN_DEPENDENT, speech="여기")]
+    )
     page.table_view.selectRow(0)
     assert page.compare_label.parentWidget().isHidden()  # type: ignore[union-attr]
-    assert not page.speech_label.parentWidget().isHidden()  # type: ignore[union-attr]
 
 
 def test_a_confirmed_problem_is_not_coloured_like_success(open_page: Open) -> None:
@@ -466,14 +490,29 @@ def test_a_confirmed_problem_is_not_coloured_like_success(open_page: Open) -> No
 
 def test_the_summary_is_closed_until_asked_for(open_page: Open, qtbot: QtBot) -> None:
     page = open_page()
-    assert page.summary_panel.isHidden()
+    assert not page.summary_panel.isVisible()
     assert page.progress_label.isVisible() and page.unreviewed_label.isVisible()
     page.summary_button.click()
     qtbot.wait(10)
     for label in (page.verdict_summary_label, page.direction_label, page.sources_label):
         assert label.isVisible()
     page.summary_button.click()
-    assert page.summary_panel.isHidden()
+    assert not page.summary_panel.isVisible()
+
+
+@pytest.mark.parametrize("size", [MENU_OPEN, SMALLEST])
+def test_opening_everything_does_not_push_the_review_buttons_away(
+    open_page: Open, qtbot: QtBot, size: tuple[int, int]
+) -> None:
+    page = open_page(size=size, notes=MANY_NOTES)
+    page.table_view.selectRow(0)
+    page.filter_button.click()
+    before = page.scroll.widget().height()
+    page.summary_button.click()
+    qtbot.wait(40)
+    assert page.scroll.widget().height() == before  # 요약은 배치를 밀지 않는다
+    for button in (page.confirm_button, page.dismiss_button, page.reset_button):
+        assert _inside(page, button)
 
 
 @pytest.mark.parametrize(
@@ -491,7 +530,7 @@ def test_input_problems_are_said_while_the_summary_is_closed(
     open_page: Open, kwargs: dict[str, object], expected: str
 ) -> None:
     page = open_page(**kwargs)
-    assert page.summary_panel.isHidden() and page.source_warning_label.isVisible()
+    assert not page.summary_panel.isVisible() and page.source_warning_label.isVisible()
     assert "입력 자료 주의" in page.source_warning_label.text()
     assert expected in page.source_warning_label.text()
 

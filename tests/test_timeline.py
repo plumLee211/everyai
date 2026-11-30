@@ -507,3 +507,15 @@ def test_the_cursor_is_dropped_when_another_analysis_is_opened(qtbot: QtBot) -> 
     assert widget.canvas.cursor_span() is not None
     widget.clear_picked()
     assert widget.canvas.cursor_span() is None
+
+
+def test_focus_is_visible_before_any_bar_is_chosen(qtbot: QtBot) -> None:
+    """Tab으로 들어온 직후에도 어디에 초점이 있는지 보여야 한다."""
+    widget = _widget(qtbot, [])
+    widget.show()
+    widget.activateWindow()
+    plain = widget.canvas.grab().toImage()
+    widget.canvas.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.waitUntil(widget.canvas.hasFocus, timeout=2000)
+    assert widget.canvas.cursor_span() is None
+    assert widget.canvas.grab().toImage() != plain

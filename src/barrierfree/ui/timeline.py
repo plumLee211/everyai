@@ -350,6 +350,10 @@ class _Canvas(QWidget):
         painter = QPainter(self)
         painter.drawPixmap(0, 0, self._layer)
         span = self.cursor_span()
+        if span is None and self.hasFocus():  # 고른 구간이 없어도 초점의 위치는 보인다
+            painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRect(self.rect().adjusted(1, 1, -2, -2))
         if span is not None and self._cursor is not None and self.hasFocus():
             painter.setPen(QPen(QColor(theme.COLORS["text"]), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
