@@ -759,10 +759,11 @@ def test_the_sidebar_folds_away_only_while_reviewing(
     assert window.sidebar.isHidden() and not window.menu_button.isHidden()
     assert window.work_label.isHidden()  # 파일 이름은 검수 제목 한 곳에만
     assert window.menu_button.accessibleName() and window.menu_button.toolTip()
+    assert window.menu_button.isCheckable() and not window.menu_button.isChecked()
     window.menu_button.click()
-    assert not window.sidebar.isHidden()
+    assert not window.sidebar.isHidden() and window.menu_button.isChecked()
     window.menu_button.click()
-    assert window.sidebar.isHidden()
+    assert window.sidebar.isHidden() and not window.menu_button.isChecked()
     window.menu_button.click()
     window.new_work_button.click()  # 펼친 사이드바의 기능은 그대로다
     env.wait_for("register_page")
