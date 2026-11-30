@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 
 _DIGIT_VALUES = {"영": 0, "공": 0, "일": 1, "이": 2, "삼": 3, "사": 4, "오": 5,
                  "육": 6, "칠": 7, "팔": 8, "구": 9}
@@ -194,6 +195,36 @@ def _sino_sub(m: re.Match[str]) -> str:
 
 
 _PHONE_RE = re.compile(r"(?<![\d-])(0\d{1,2})[\s\-.)]*(\d{3,4})[\s\-.]*(\d{4})(?!\d)")
+
+
+# 같은 묶음 안에서 서로 바뀌면 뜻이 달라지는 조건어. 목록의 낱말이 같은 묶음의 다른 낱말로 바뀐
+# 경우만 다룬다. 목록 밖의 변화와 문장의 뜻은 알아채지 못한다.
+# OCR 병합과 음성↔자막 비교가 함께 쓴다.
+_CONDITION_GROUPS = (
+    ("이상", "이하", "초과", "미만"),
+    ("부터", "까지"),
+    ("가능", "불가"),
+    ("부과", "면제"),
+)
+# '불가능'은 '가능'이 아니라 '불가'로 읽어야 해서 먼저 맞춘다. 낱말은 앞 두 글자로 구분한다.
+_CONDITION_WORD = re.compile(r"불가(?:능)?|가능|이상|이하|초과|미만|부터|까지|부과|면제")
+
+
+def swapped_conditions(a: str, b: str) -> list[tuple[str, str]]:
+    """`a`의 조건어가 없어지고 `b`에 같은 묶음의 다른 조건어가 생긴 짝들(a의 낱말, b의 낱말).
+
+    한쪽에서 낱말이 빠지거나 더해지기만 한 것은 바뀐 것이 아니다.
+    """
+    left = Counter(word[:2] for word in _CONDITION_WORD.findall(a))
+    right = Counter(word[:2] for word in _CONDITION_WORD.findall(b))
+    lost, gained = left - right, right - left
+    return [
+        (before, after)
+        for group in _CONDITION_GROUPS
+        for before in group
+        for after in group
+        if before in lost and after in gained
+    ]
 
 
 def normalize_text(text: str, *, keep_spaces: bool = False) -> str:

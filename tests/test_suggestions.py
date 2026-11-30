@@ -451,3 +451,12 @@ def test_evidence_does_not_repeat_the_materials_shown_above_it() -> None:
         assert "음성 인식:" not in text and "화면 글자:" not in text and "자막:" not in text
         for original in (issue.speech_text, issue.comparison_text):
             assert not original or original not in text
+
+
+def test_a_reversed_condition_gets_no_candidate_and_shows_both_words() -> None:
+    issue = _m1("현장 접수가 가능합니다", "현장 접수가 불가합니다")
+    assert issue.kind is IssueKind.CONDITION_MISMATCH
+    result = suggest(issue, SubtitleSource.FILE)
+    assert result.kind is SuggestionKind.CHECK_VALUES and result.candidate is None
+    assert any("가능" in line and "불가" in line for line in result.evidence)
+    assert "어느 쪽이 맞는지" in result.guidance

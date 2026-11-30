@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 
 # 판정 규칙의 버전. 지적이 달라지는 변경을 하면 올린다. 분석마다 저장해 결과를 비교할 때 쓴다.
-RULES_VERSION = "pilot-1"
+RULES_VERSION = "pilot-2"
 # OCR 프레임 생략 판단 방식의 이름. 방식이 바뀌면 생략되는 프레임이 달라진다.
 FRAME_SKIP_METHOD = "tile-max-6x8"
 

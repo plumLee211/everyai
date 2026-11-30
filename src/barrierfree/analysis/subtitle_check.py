@@ -20,7 +20,7 @@ from barrierfree.analysis.entities import (
     compare_entities,
     extract_entities,
 )
-from barrierfree.analysis.normalize import normalize_text
+from barrierfree.analysis.normalize import normalize_text, swapped_conditions
 from barrierfree.config import AnalysisConfig
 from barrierfree.models import (
     Issue,
@@ -69,6 +69,36 @@ def _entity_payload(entity: Entity) -> dict[str, str]:
     return {"kind": entity.kind.value, "value": entity.value, "raw": entity.raw}
 
 
+def _reversed_condition(
+    segment: SpeechSegment, candidates: list[SubtitleCue], config: AnalysisConfig
+) -> _Finding | None:
+    """음성과 가장 많이 겹치는 자막 **하나**에서 조건어가 서로 바뀌었는가.
+
+    이어 붙인 후보 전체와 비교하면 이웃 자막의 낱말이 바뀐 것을 가린다. 반대로 그 자막이 다른
+    문장이면 낱말이 달라도 반전이 아니므로, 같은 문장으로 보일 때(일치율이 기준 이상)만 본다.
+    """
+
+    def overlap(cue: SubtitleCue) -> tuple[float, float]:
+        shared = min(cue.end_s, segment.end_s) - max(cue.start_s, segment.start_s)
+        return shared, -abs(cue.start_s - segment.start_s)
+
+    cue = max(candidates, key=overlap)
+    spoken, shown = normalize_text(segment.text), normalize_text(cue.text)
+    pairs = swapped_conditions(spoken, shown)
+    if not pairs or _coverage(spoken, shown) < config.expression_similarity_min:
+        return None
+    words = ", ".join(f"음성 '{before}' / 자막 '{after}'" for before, after in pairs)
+    return _Finding(
+        IssueKind.CONDITION_MISMATCH,
+        Verdict.REVIEW_REQUIRED,
+        f"조건을 나타내는 말이 서로 다릅니다 — {words}. 뜻이 바뀌었는지 확인하세요.",
+        {
+            "condition": [{"speech": before, "subtitle": after} for before, after in pairs],
+            "cue": cue.text,
+        },
+    )
+
+
 def _analyze(
     segment: SpeechSegment, cues: list[SubtitleCue], config: AnalysisConfig
 ) -> _Finding | None:
@@ -109,6 +139,10 @@ def _analyze(
                 "missing": [_entity_payload(e) for e in diff.missing],
             },
         )
+
+    reversal = _reversed_condition(segment, candidates, config)
+    if reversal is not None:
+        return reversal
 
     if source_entities:
         return None  # 핵심 값이 모두 일치하면 글자 일치율이 낮아도 정상이다.

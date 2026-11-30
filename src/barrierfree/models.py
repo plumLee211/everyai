@@ -35,6 +35,7 @@ class IssueKind(StrEnum):
     VALUE_MISSING = "VALUE_MISSING"
     VALUE_MISMATCH = "VALUE_MISMATCH"
     SUBTITLE_MISSING = "SUBTITLE_MISSING"
+    CONDITION_MISMATCH = "CONDITION_MISMATCH"  # 조건어가 같은 묶음의 다른 말로 바뀌었다
     EXPRESSION_DIFFERENCE = "EXPRESSION_DIFFERENCE"
     STT_UNCERTAIN = "STT_UNCERTAIN"
     # M2: 화면 글자 <-> 음성
@@ -139,6 +140,7 @@ ISSUE_KIND_LABELS: dict[IssueKind, str] = {
     IssueKind.VALUE_MISSING: "주요 정보 누락 의심",
     IssueKind.VALUE_MISMATCH: "주요 정보 불일치 의심",
     IssueKind.SUBTITLE_MISSING: "자막 누락 의심",
+    IssueKind.CONDITION_MISMATCH: "조건 표현 불일치 의심",
     IssueKind.EXPRESSION_DIFFERENCE: "표현 차이",
     IssueKind.STT_UNCERTAIN: "음성 확인 필요",
     IssueKind.SCREEN_ONLY_INFO: "화면 정보 누락 의심",

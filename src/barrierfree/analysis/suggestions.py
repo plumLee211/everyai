@@ -176,6 +176,15 @@ def _by_kind(
             SuggestionKind.CHECK_SOURCE,
             "인식이 불확실하거나 비교할 근거가 부족합니다. 원본 영상을 확인해 주세요.",
         )
+    if issue.kind is IssueKind.CONDITION_MISMATCH:
+        return Suggestion(
+            SuggestionKind.CHECK_VALUES,
+            "조건을 나타내는 말이 서로 다릅니다. 어느 쪽이 맞는지 원본에서 확인하세요.",
+            [
+                f"다른 표현: 음성 '{item.get('speech', '')}' / 자막 '{item.get('subtitle', '')}'"
+                for item in _records(issue, "condition")
+            ],
+        )
     if issue.kind in (IssueKind.VALUE_MISMATCH, IssueKind.SCREEN_VALUE_MISMATCH):
         return Suggestion(
             SuggestionKind.CHECK_VALUES,

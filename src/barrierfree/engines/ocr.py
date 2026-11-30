@@ -7,7 +7,6 @@ OCR은 영상당 한 번만 실행하고, 영역별 분리(자막/일반 화면 
 from __future__ import annotations
 
 import re
-from collections import Counter
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
@@ -17,6 +16,7 @@ import cv2
 import numpy as np
 from numpy.typing import NDArray
 
+from barrierfree.analysis.normalize import swapped_conditions
 from barrierfree.cancel import CancelToken
 from barrierfree.config import AnalysisConfig
 from barrierfree.models import ScreenText
@@ -28,16 +28,6 @@ Rect = tuple[float, float, float, float]  # 정규화 좌표 (x, y, w, h), 0~1
 _DIFF_SIZE = (64, 36)
 _DIFF_TILES = (6, 8)  # (행, 열). 축소본 64x36을 8x6픽셀 칸으로 나눈다
 _SAME_POSITION_DISTANCE = 0.25  # 같은 글자를 같은 자리로 볼 중심 거리(프레임 비율)
-# 같은 묶음 안에서 서로 바뀌면 뜻이 달라지는 조건어. 한글 한두 글자의 오인식은 흔해서, 글자 차이가
-# 아니라 목록의 낱말이 다른 낱말로 바뀐 경우만 다른 내용으로 본다. 목록 밖의 변화는 알아채지 못한다.
-_CONDITION_GROUPS = (
-    ("이상", "이하", "초과", "미만"),
-    ("부터", "까지"),
-    ("가능", "불가"),
-    ("부과", "면제"),
-)
-# '불가능'은 '가능'이 아니라 '불가'로 읽어야 해서 먼저 맞춘다. 낱말은 앞 두 글자로 구분한다.
-_CONDITION_WORD = re.compile(r"불가(?:능)?|가능|이상|이하|초과|미만|부터|까지|부과|면제")
 
 
 class OcrError(Exception):
@@ -204,17 +194,6 @@ def _digits(text: str) -> str:
     return "".join(re.findall(r"\d", text))
 
 
-def _condition_swapped(a: str, b: str) -> bool:
-    """한쪽의 조건어가 없어지고, 같은 묶음의 다른 조건어가 생겼는가."""
-    left = Counter(word[:2] for word in _CONDITION_WORD.findall(a))
-    right = Counter(word[:2] for word in _CONDITION_WORD.findall(b))
-    lost, gained = left - right, right - left
-    return any(
-        any(word in lost for word in group) and any(word in gained for word in group)
-        for group in _CONDITION_GROUPS
-    )
-
-
 def _value_changed(a: str, b: str) -> bool:
     """두 글자의 차이가 OCR 잡음이 아니라 값이나 조건의 변화일 수 있는가.
 
@@ -233,7 +212,7 @@ def _value_changed(a: str, b: str) -> bool:
     for tag, i1, i2, j1, j2 in SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if tag == "replace" and a[i1:i2].isdigit() and b[j1:j2].isdigit():
             return True
-    return _condition_swapped(a, b)
+    return bool(swapped_conditions(a, b))
 
 
 @dataclass
