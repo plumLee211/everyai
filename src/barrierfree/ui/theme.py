@@ -181,7 +181,8 @@ QHeaderView::section {{ background: transparent; border: 0; color: {c["muted"]};
 
 /* ---- 검수 화면 ---- */
 #ReviewContent {{ background: transparent; }}
-QScrollArea#ReviewScroll, QScrollArea#DetailScroll {{ background: transparent; border: 0; }}
+QScrollArea#ReviewScroll, QScrollArea#DetailScroll, QScrollArea#NoticeBox {{
+    background: transparent; border: 0; }}
 #DetailScrollBody {{ background: transparent; }}
 
 /* ---- 스크롤바 ---- */

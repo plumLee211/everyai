@@ -369,3 +369,52 @@ def test_an_unknown_length_turns_the_time_axis_off_and_says_so(qtbot: QtBot) -> 
     assert seen == [] and widget.canvas.ticks() == []
     assert "영상 길이를 알 수 없" in widget.detail_label.text()
     assert not widget.grab().isNull()
+
+
+def test_moving_the_playhead_does_not_lay_out_the_bars_again(qtbot: QtBot) -> None:
+    """재생 중에는 위치가 계속 바뀐다. 그때마다 모든 구간을 다시 그리면 긴 영상에서 버벅인다."""
+    widget = AnalysisTimeline()
+    qtbot.addWidget(widget)
+    widget.resize(900, 300)
+    segments = [(i * 0.5, i * 0.5 + 2, f"말 {i}") for i in range(2000)]
+    widget.set_content(_speech_only(segments, 1200.0), 1200.0)
+    widget.show()
+    widget.grab()
+    drawn = widget.canvas.layer_renders
+    for second in range(1, 20):
+        widget.set_position(float(second))
+        widget.grab()
+    assert widget.canvas.layer_renders == drawn
+    widget.set_selected("x")  # 보이는 내용이 바뀌면 다시 그린다
+    widget.grab()
+    assert widget.canvas.layer_renders == drawn + 1
+
+
+def test_the_number_of_lanes_is_not_recounted_while_drawing() -> None:
+    track = _speech_only([(0, 10, "a"), (5, 12, "b")])[0]
+    assert track.lanes == 2 and "lanes" in vars(track)  # 한 번 계산해 둔 값이다
+
+
+def test_picked_text_stays_after_a_review_updates_the_marks(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    widget.canvas.click_at(_point(widget, 15.0, TrackId.SPEECH))
+    shown = widget.detail_label.text()
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), 100.0)
+    assert shown and widget.detail_label.text() == shown
+    widget.clear_picked()  # 다른 분석을 열면 지운다
+    assert widget.detail_label.isHidden()
+
+
+def test_the_ruler_writes_hours_like_the_rest_of_the_screen(qtbot: QtBot) -> None:
+    widget = _widget(qtbot, [])
+    widget.set_content(build_tracks(DATA, [], [], SubtitleSource.FILE), 7200.0)
+    assert widget.canvas.tick_label(5400) == "1:30:00"
+
+
+def test_a_track_whose_items_are_all_wrong_keeps_its_first_reason() -> None:
+    data = CompareData([SpeechSegment(900, 901, "밖", -0.2, 0.0)], [], [], [])
+    note = _note(NoteCode.EMPTY_TRANSCRIPT)
+    track = _by_id(build_tracks(data, [], [note], SubtitleSource.FILE, duration_s=100))[
+        TrackId.SPEECH
+    ]
+    assert NO_RESULT in track.status and "시간이 잘못된 항목 1건" in track.status

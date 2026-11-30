@@ -17,13 +17,16 @@ from PyQt6.QtGui import (
     QPainter,
     QPaintEvent,
     QPen,
+    QPixmap,
     QPolygonF,
+    QResizeEvent,
 )
 from PyQt6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
 
 from barrierfree.analysis.timeline_tracks import Span, Track, TrackId
 from barrierfree.models import ReviewStatus, Verdict
 from barrierfree.ui import theme
+from barrierfree.ui.issue_model import format_time
 from barrierfree.ui.shapes import draw_verdict_shape
 
 CAPTION = (
@@ -62,11 +65,6 @@ _INK = "#30343B"
 _FADED_INK = "#7A808A"
 
 
-def _clock(seconds: float) -> str:
-    minutes, secs = divmod(int(seconds), 60)
-    return f"{minutes:02d}:{secs:02d}"
-
-
 def _limited(lines: list[str], limit: int) -> str:
     shown = lines[:limit]
     if len(lines) > limit:
@@ -86,20 +84,38 @@ class _Canvas(QWidget):
         self.duration_s = 0.0
         self.position_s = 0.0
         self.selected: str | None = None
+        self._tops: list[float] = []
+        # 눈금과 막대를 그려 둔 한 장. 재생 위치만 바뀌면 다시 그리지 않는다
+        self._layer: QPixmap | None = None
+        self.layer_renders = 0
         self.setMinimumWidth(240)
         self.fit_height()
 
     # ----- 좌표 -----
 
     def fit_height(self) -> None:
-        rows = sum(self._row_height(t) for t in self.tracks) or _ROW_H * len(TrackId)
+        self._tops = []
+        top = _PAD_Y + _RULER_H
+        for track in self.tracks:
+            self._tops.append(top)
+            top += self._row_height(track)
+        rows = top - _PAD_Y - _RULER_H if self.tracks else _ROW_H * len(TrackId)
         self.setFixedHeight(int(_RULER_H + rows + _PAD_Y * 2))
+
+    def invalidate(self) -> None:
+        """보이는 내용이 바뀌었다. 다음에 그릴 때 막대 층을 새로 만든다."""
+        self._layer = None
+        self.update()
+
+    def resizeEvent(self, event: QResizeEvent | None) -> None:  # noqa: N802
+        self._layer = None
+        super().resizeEvent(event)
 
     def _row_height(self, track: Track) -> float:
         return _ROW_H_TWO if track.lanes > 1 else _ROW_H
 
     def _row_top(self, row: int) -> float:
-        return _PAD_Y + _RULER_H + sum(self._row_height(t) for t in self.tracks[:row])
+        return self._tops[row]
 
     def _scale_width(self) -> float:
         return float(max(1.0, self.width() - _LABEL_W - _RIGHT_PAD))
@@ -124,6 +140,10 @@ class _Canvas(QWidget):
             _TICK_STEPS[-1],
         )
         return list(range(0, int(self.duration_s) + 1, step))
+
+    @staticmethod
+    def tick_label(seconds: float) -> str:
+        return format_time(seconds)
 
     def row_center_y(self, track_id: TrackId) -> float:
         row = next(i for i, t in enumerate(self.tracks) if t.id is track_id)
@@ -191,9 +211,26 @@ class _Canvas(QWidget):
     # ----- 그리기 -----
 
     def paintEvent(self, _event: QPaintEvent | None) -> None:  # noqa: N802
+        ratio = self.devicePixelRatioF()
+        if self._layer is None or self._layer.devicePixelRatio() != ratio:
+            self._layer = self._render_layer(ratio)
         painter = QPainter(self)
+        painter.drawPixmap(0, 0, self._layer)
+        if self.duration_s > 0:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            x = self.x_for(self.position_s)
+            painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
+            painter.drawLine(QPointF(x, _RULER_H - 3), QPointF(x, self.height()))
+        painter.end()
+
+    def _render_layer(self, ratio: float) -> QPixmap:
+        self.layer_renders += 1
+        layer = QPixmap(max(1, int(self.width() * ratio)), max(1, int(self.height() * ratio)))
+        layer.setDevicePixelRatio(ratio)
+        layer.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(layer)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        base = painter.font()
+        base = self.font()
         self._paint_ruler(painter, base)
         text_color = QColor(theme.COLORS["neutral_fg"])
         for row, track in enumerate(self.tracks):
@@ -217,11 +254,8 @@ class _Canvas(QWidget):
                 painter.setFont(self._font(base, 11))
                 painter.setPen(text_color)
                 self._elided(painter, lane.adjusted(4, -2, -4, 2), track.status)
-        if self.duration_s > 0:
-            x = self.x_for(self.position_s)
-            painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
-            painter.drawLine(QPointF(x, _RULER_H - 3), QPointF(x, self.height()))
         painter.end()
+        return layer
 
     @staticmethod
     def _font(base: QFont, pixels: int) -> QFont:
@@ -243,12 +277,12 @@ class _Canvas(QWidget):
             x = self.x_for(tick)
             painter.setPen(QPen(QColor(theme.COLORS["border"]), 1))
             painter.drawLine(QPointF(x, _RULER_H - 4), QPointF(x, _RULER_H + 1))
-            width = QFontMetricsF(painter.font()).horizontalAdvance(_clock(tick))
+            text = self.tick_label(tick)
+            width = QFontMetricsF(painter.font()).horizontalAdvance(text)
             left = min(max(x - width / 2, _LABEL_W), self.width() - _RIGHT_PAD - width)
             painter.setPen(color)
             painter.drawText(
-                QRectF(left, 0, width + 2, _RULER_H - 4), Qt.AlignmentFlag.AlignBottom,
-                _clock(tick),
+                QRectF(left, 0, width + 2, _RULER_H - 4), Qt.AlignmentFlag.AlignBottom, text
             )
 
     def _paint_span(
@@ -348,6 +382,7 @@ class AnalysisTimeline(QWidget):
         theme.shrinkable(self.detail_label)
         self.detail_label.setHidden(True)
         self._warning = ""
+        self._picked = ""
         self.canvas.setAccessibleName("분석 타임라인")
         self.canvas.setAccessibleDescription(
             "음성 인식, 화면 글자, 자막, 검수 후보, 미분석 구간을 영상 시간 순으로 보여 줍니다. "
@@ -365,6 +400,7 @@ class AnalysisTimeline(QWidget):
         self.canvas.picked.connect(self._show_picked)
 
     def set_content(self, tracks: list[Track], duration_s: float) -> None:
+        """트랙을 바꾼다. 누른 구간의 글은 남긴다(검수 상태만 바뀌어도 다시 불린다)."""
         self.canvas.tracks = tracks
         self.canvas.duration_s = duration_s
         self.canvas.fit_height()
@@ -373,17 +409,23 @@ class AnalysisTimeline(QWidget):
         if wrong:
             warnings.append(f"시간이 잘못되어 타임라인에 놓지 않은 항목: {wrong}")
         self._warning = "\n".join(warnings)
+        self._show_picked(self._picked)
+        self.canvas.invalidate()
+
+    def clear_picked(self) -> None:
+        """다른 분석을 열 때 앞 분석에서 누른 글을 지운다."""
         self._show_picked("")
-        self.canvas.update()
 
     def _show_picked(self, text: str) -> None:
+        self._picked = text
         shown = "\n".join(part for part in (self._warning, text) if part)
         self.detail_label.setText(shown)
         self.detail_label.setHidden(not shown)
 
     def set_selected(self, issue_id: str | None) -> None:
-        self.canvas.selected = issue_id
-        self.canvas.update()
+        if issue_id != self.canvas.selected:
+            self.canvas.selected = issue_id
+            self.canvas.invalidate()
 
     def set_position(self, seconds: float) -> None:
         self.canvas.position_s = seconds

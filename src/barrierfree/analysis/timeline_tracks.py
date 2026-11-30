@@ -69,10 +69,7 @@ class Track:
     spans: list[Span] = field(default_factory=list)
     status: str = ""  # 구간 대신 보여 줄 설명
     invalid: int = 0  # 시간이 잘못되어 놓지 않은 항목 수
-
-    @property
-    def lanes(self) -> int:
-        return 1 + max((span.lane for span in self.spans), default=0)
+    lanes: int = 1  # 쓰는 줄 수. 그릴 때마다 모든 구간을 세지 않게 한 번 계산해 둔다
 
 
 def _clock(seconds: float) -> str:
@@ -221,8 +218,10 @@ def _finish(track: Track, duration_s: float | None) -> Track:
     valid = [span for span in track.spans if _is_valid(span, duration_s)]
     track.invalid = len(track.spans) - len(valid)
     track.spans = _with_lanes(valid)
+    track.lanes = 1 + max((span.lane for span in track.spans), default=0)
     if track.invalid and not valid:
-        track.status = f"시간이 잘못된 항목 {track.invalid}건 · 표시하지 않음"
+        wrong = f"시간이 잘못된 항목 {track.invalid}건 · 표시하지 않음"
+        track.status = f"{track.status} · {wrong}" if track.status else wrong
     return track
 
 
