@@ -1,13 +1,13 @@
-"""검수 후보 목록의 카드 모양. 모델과 표 위젯은 그대로 두고 한 열을 카드로 그린다.
+"""검수 후보 목록의 행 모양. 모델과 표 위젯은 그대로 두고 한 열을 두 줄짜리 행으로 그린다.
 
-카드에는 순번(지금 보이는 목록의 순서), 유형, 검수 상태, 시간, 자동 판정, 사유 두 줄이 들어간다.
-영상에서 읽은 글자는 서식으로 해석되지 않는 순수 글자로 그린다.
+행에는 순번(지금 보이는 목록의 순서), 유형, 시간, 검수 상태, 자동 판정이 들어간다. 긴 사유는 선택한
+후보의 상세에서 보이며, 툴팁과 화면 읽기용 글에는 남는다. 글자는 서식으로 해석되지 않게 그린다.
 """
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QModelIndex, QPointF, QRectF, QSize, Qt
-from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen, QTextLayout, QTextOption
+from PyQt6.QtCore import QModelIndex, QRectF, QSize, Qt
+from PyQt6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PyQt6.QtWidgets import QStyle, QStyledItemDelegate, QStyleOptionViewItem
 
 from barrierfree.models import (
@@ -22,13 +22,12 @@ from barrierfree.ui import theme
 from barrierfree.ui.issue_model import ISSUE_ROLE, format_time
 from barrierfree.ui.shapes import draw_verdict_shape
 
-CARD_HEIGHT = 92
-_PAD = 10.0
-_NUMBER = 22.0
-_REASON_LINES = 2
+CARD_HEIGHT = 56
+_PAD = 8.0
+_NUMBER = 20.0
 _STATUS_TONES = {
     ReviewStatus.UNREVIEWED: "warn",
-    ReviewStatus.CONFIRMED: "success",
+    ReviewStatus.CONFIRMED: "info",
     ReviewStatus.DISMISSED: "neutral",
 }
 _VERDICT_TONES = {
@@ -49,48 +48,15 @@ def _font(base: QFont, pixels: int, *, bold: bool = False) -> QFont:
     return font
 
 
-def _wrapped_lines(text: str, font: QFont, width: float, limit: int) -> list[str]:
-    """폭에 맞춰 나눈 줄. 넘치면 마지막 줄을 말줄임한다."""
-    flat = " ".join(text.split())
-    layout = QTextLayout(flat, font)
-    option = QTextOption()
-    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-    layout.setTextOption(option)
-    lines: list[str] = []
-    layout.beginLayout()
-    while True:
-        line = layout.createLine()
-        if not line.isValid():
-            break
-        line.setLineWidth(width)
-        start = line.textStart()
-        if len(lines) == limit - 1:
-            rest = flat[start:]
-            lines.append(
-                QFontMetricsF(font).elidedText(rest, Qt.TextElideMode.ElideRight, width)
-            )
-            break
-        lines.append(flat[start : start + line.textLength()])
-    layout.endLayout()
-    return lines
-
-
-def _badge(
-    painter: QPainter, left: float, top: float, text: str, tone: str, verdict: Verdict | None
-) -> float:
-    """둥근 배지를 그리고 폭을 돌려준다."""
-    metrics = QFontMetricsF(painter.font())
-    shape = 13.0 if verdict is not None else 0.0
-    width = float(metrics.horizontalAdvance(text)) + 14 + shape
-    rect = QRectF(left, top, width, 18)
+def _badge(painter: QPainter, right: float, top: float, text: str, tone: str) -> float:
+    """오른쪽 끝을 맞춘 둥근 배지를 그리고 폭을 돌려준다."""
+    width = float(QFontMetricsF(painter.font()).horizontalAdvance(text)) + 14
+    rect = QRectF(right - width, top, width, 18)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(_color(f"{tone}_bg"))
     painter.drawRoundedRect(rect, 6, 6)
-    ink = _color(f"{tone}_fg")
-    if verdict is not None:
-        draw_verdict_shape(painter, QRectF(left + 7, top + 5, 8, 8), verdict, ink)
-    painter.setPen(ink)
-    painter.drawText(rect.adjusted(7 + shape, 0, 0, 0), Qt.AlignmentFlag.AlignVCenter, text)
+    painter.setPen(_color(f"{tone}_fg"))
+    painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
     return width
 
 
@@ -107,35 +73,31 @@ class IssueCardDelegate(QStyledItemDelegate):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        card = QRectF(option.rect).adjusted(2, 3, -2, -3)
+        card = QRectF(option.rect).adjusted(1, 2, -1, -2)
+        # 선택은 옅은 바탕과 얇은 외곽선으로 알린다. 검수 상태는 오른쪽의 글자로 따로 보인다
         painter.setPen(
-            QPen(_color("primary"), 2) if selected else QPen(_color("border"), 1)
+            QPen(_color("primary"), 1.5) if selected else QPen(_color("border"), 1)
         )
         painter.setBrush(_color("primary_weak" if selected else "surface"))
-        painter.drawRoundedRect(card, 10, 10)
+        painter.drawRoundedRect(card, 8, 8)
         if not selected and option.state & QStyle.StateFlag.State_HasFocus:  # 키보드 초점
             painter.setPen(QPen(_color("primary"), 1, Qt.PenStyle.DashLine))
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawRoundedRect(card.adjusted(2, 2, -2, -2), 8, 8)
+            painter.drawRoundedRect(card.adjusted(2, 2, -2, -2), 6, 6)
 
         base = painter.font()
-        number = QRectF(card.left() + _PAD, card.top() + _PAD, _NUMBER, _NUMBER)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(_color("primary" if selected else "neutral_bg"))
-        painter.drawRoundedRect(number, 6, 6)
-        painter.setFont(_font(base, 11, bold=True))
-        painter.setPen(_color("surface" if selected else "neutral_fg"))
-        painter.drawText(number, Qt.AlignmentFlag.AlignCenter, str(index.row() + 1))
+        number = QRectF(card.left() + _PAD, card.top() + 6, _NUMBER, _NUMBER)
+        painter.setFont(_font(base, 12, bold=selected))
+        painter.setPen(_color("primary" if selected else "muted"))
+        painter.drawText(number, Qt.AlignmentFlag.AlignCenter, f"{index.row() + 1:02d}")
 
-        left = number.right() + _PAD
+        left = number.right() + 6
         right = card.right() - _PAD
         # 첫 줄: 유형과 검수 상태
-        status = REVIEW_STATUS_LABELS[issue.review_status]
         painter.setFont(_font(base, 11, bold=True))
-        status_width = QFontMetricsF(painter.font()).horizontalAdvance(status) + 14
-        _badge(
-            painter, right - status_width, number.top() + 2, status,
-            _STATUS_TONES[issue.review_status], None,
+        status_width = _badge(
+            painter, right, number.top() + 1, REVIEW_STATUS_LABELS[issue.review_status],
+            _STATUS_TONES[issue.review_status],
         )
         painter.setFont(_font(base, 13, bold=True))
         title_width = max(0.0, right - status_width - 8 - left)
@@ -147,26 +109,23 @@ class IssueCardDelegate(QStyledItemDelegate):
                 ISSUE_KIND_LABELS[issue.kind], Qt.TextElideMode.ElideRight, title_width
             ),
         )
-        # 둘째 줄: 시간과 자동 판정
+        # 둘째 줄: 시간과 자동 판정(도형과 글자)
         second = number.bottom() + 2
-        times = f"{format_time(issue.start_s)} – {format_time(issue.end_s)}"
+        times = f"{format_time(issue.start_s)}–{format_time(issue.end_s)}"
         painter.setFont(_font(base, 12))
         painter.setPen(_color("muted"))
         times_width = QFontMetricsF(painter.font()).horizontalAdvance(times)
         painter.drawText(
             QRectF(left, second, times_width + 2, 18), Qt.AlignmentFlag.AlignVCenter, times
         )
-        painter.setFont(_font(base, 11, bold=True))
-        _badge(
-            painter, left + times_width + 10, second, VERDICT_LABELS[issue.verdict],
-            _VERDICT_TONES[issue.verdict], issue.verdict,
+        tone = _VERDICT_TONES[issue.verdict]
+        mark = QRectF(left + times_width + 12, second + 5, 8, 8)
+        draw_verdict_shape(painter, mark, issue.verdict, _color(f"{tone}_fg"))
+        verdict_left = mark.right() + 5
+        painter.setPen(_color(f"{tone}_fg"))
+        painter.drawText(
+            QRectF(verdict_left, second, max(0.0, right - verdict_left), 18),
+            Qt.AlignmentFlag.AlignVCenter,
+            VERDICT_LABELS[issue.verdict],
         )
-        # 사유 두 줄
-        reason_font = _font(base, 12)
-        painter.setFont(reason_font)
-        painter.setPen(_color("muted"))
-        for row, line in enumerate(
-            _wrapped_lines(issue.reason, reason_font, right - left, _REASON_LINES)
-        ):
-            painter.drawText(QPointF(left, second + 33 + row * 15), line)
         painter.restore()

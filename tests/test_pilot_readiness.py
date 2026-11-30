@@ -228,7 +228,7 @@ def page(qtbot: QtBot, repo: Repository):  # noqa: ANN201
 def test_the_review_page_can_export_pilot_metrics(page, tmp_path: Path) -> None:  # noqa: ANN001
     widget, dialogs = page
     dialogs.csv = tmp_path / "지표.csv"
-    widget.metrics_button.click()
+    widget.metrics_action.trigger()
     assert (tmp_path / "지표.csv").is_file()
     assert dialogs.csv_default_names[-1].startswith("실증지표_")
     [(_, message)] = dialogs.infos
@@ -240,11 +240,11 @@ def test_cancelling_or_failing_the_metrics_export_is_handled(
 ) -> None:
     widget, dialogs = page
     dialogs.csv = None
-    widget.metrics_button.click()
+    widget.metrics_action.trigger()
     assert dialogs.infos == [] and dialogs.warnings == []
     (tmp_path / "폴더").mkdir()
     dialogs.csv = tmp_path / "폴더"
-    widget.metrics_button.click()
+    widget.metrics_action.trigger()
     assert dialogs.warnings
 
 

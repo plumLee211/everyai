@@ -123,12 +123,10 @@ def _subtitle_caution(source: SubtitleSource) -> str:
 
 def _narration(issue: Issue, speech: Sequence[SpeechSegment] | None) -> Suggestion:
     text = (issue.comparison_text or "").strip()
-    evidence = [f"화면 글자: {text or '—'}", *_value_lines(issue)]
-    evidence.append(
-        f"가까이서 받아쓴 음성: {issue.speech_text}"
-        if issue.speech_text
-        else "가까이서 받아쓴 글자가 없습니다(말이 없었다는 뜻은 아닙니다)."
-    )
+    # 화면 글자와 받아쓴 말의 원문은 비교 자료에 보이므로 근거에 다시 적지 않는다
+    evidence = _value_lines(issue)
+    if not issue.speech_text:
+        evidence.append("가까이서 받아쓴 글자가 없습니다(말이 없었다는 뜻은 아닙니다).")
     if issue.evidence.get("also_in_subtitle"):
         evidence.append("같은 내용이 자막에도 있습니다.")
     duration = max(0.0, issue.end_s - issue.start_s)
@@ -172,28 +170,23 @@ def suggest(
 def _by_kind(
     issue: Issue, source: SubtitleSource, speech: Sequence[SpeechSegment] | None
 ) -> Suggestion:
-    heard = f"음성 인식: {issue.speech_text or '—'}"
-    shown_title = "자막" if issue.source is IssueSource.M1 else "화면 글자"
-    shown = f"{shown_title}: {issue.comparison_text or '확인한 것 없음'}"
-
     # 불확실하면 종류와 관계없이 원본 확인이 먼저다
     if issue.verdict is Verdict.UNDETERMINED:
         return Suggestion(
             SuggestionKind.CHECK_SOURCE,
             "인식이 불확실하거나 비교할 근거가 부족합니다. 원본 영상을 확인해 주세요.",
-            [heard, shown],
         )
     if issue.kind in (IssueKind.VALUE_MISMATCH, IssueKind.SCREEN_VALUE_MISMATCH):
         return Suggestion(
             SuggestionKind.CHECK_VALUES,
             "서로 다른 값입니다. 어느 쪽이 맞는지, 같은 대상을 가리키는지 원본에서 확인하세요.",
-            [*_value_lines(issue), heard, shown],
+            _value_lines(issue),
         )
     if issue.kind is IssueKind.SUBTITLE_MISSING and (issue.speech_text or "").strip():
         return Suggestion(
             SuggestionKind.ADD_SUBTITLE,
             "이 구간에 자막이 정말 없는지 확인한 뒤 추가할 문구를 검토하세요.",
-            [heard, "자막: 이 구간에서 찾지 못함"],
+            ["이 구간에서 대응하는 자막을 찾지 못했습니다."],
             (issue.speech_text or "").strip(),
             CANDIDATE_CAUTION + _subtitle_caution(source),
         )
@@ -201,7 +194,7 @@ def _by_kind(
         return Suggestion(
             SuggestionKind.FIX_SUBTITLE,
             "자막에 값이 정말 빠졌는지 확인한 뒤, 음성 문장을 참고해 자막을 검토하세요.",
-            [heard, shown, *_value_lines(issue)],
+            _value_lines(issue),
             (issue.speech_text or "").strip(),
             CANDIDATE_CAUTION + _subtitle_caution(source),
         )
@@ -211,10 +204,8 @@ def _by_kind(
         return Suggestion(
             SuggestionKind.JUDGE,
             "화면을 보지 않아도 필요한 정보를 알 수 있는지 영상을 보고 판단하세요.",
-            [heard],
         )
     return Suggestion(
         SuggestionKind.JUDGE,
         "두 내용이 같은 정보를 전달하는지 영상을 보고 판단하세요.",
-        [heard, shown],
     )
