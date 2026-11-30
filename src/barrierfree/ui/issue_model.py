@@ -26,7 +26,7 @@ _STATUS_COLORS = {
     ReviewStatus.DISMISSED: theme.COLORS["danger_fg"],
 }
 
-COLUMNS = ("시간", "유형", "내용", "AI 판정", "상태")
+COLUMNS = ("시간", "유형", "내용", "자동 판정", "상태")
 ISSUE_ID_ROLE = Qt.ItemDataRole.UserRole
 
 

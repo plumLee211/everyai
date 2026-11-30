@@ -5,7 +5,7 @@
 - 검수 후에는 건수와 목록만 갱신하고, 자동으로 다음 항목으로 넘어가지 않는다.
 - 필터는 표시만 바꾼다. 선택 항목이 필터에서 빠지면 상세 선택을 해제한다.
 - 재생 실패나 저장 실패는 알리되, 가능한 범위에서 검수를 계속할 수 있게 한다.
-- AI 신뢰도는 '참고값'이며 오류 확률이나 정확도로 단정하지 않는다.
+- 앱의 지적은 '검수 후보'다. 신뢰도 수치는 보이지 않고 불확실하다는 사실만 말로 알린다.
 """
 
 from __future__ import annotations
@@ -58,8 +58,12 @@ _STATUS_TONES = {
     ReviewStatus.CONFIRMED: "success",
     ReviewStatus.DISMISSED: "danger",
 }
-NO_SELECTION = "문제를 선택하면 상세 내용이 표시됩니다."
+NO_SELECTION = "후보를 선택하면 상세 내용이 표시됩니다."
 NO_MATCH = "조건에 해당하는 항목이 없습니다."
+NO_CANDIDATES = (
+    "검수 후보가 0건입니다. 문제가 없다는 뜻이 아닙니다. "
+    "위의 분석 안내와 '대조 보기'를 확인하세요."
+)
 _UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'을 함께 알린다(D-07 미확정, 임시값)
 
 
@@ -73,14 +77,12 @@ class PlayerLike(Protocol):
     def is_playing(self) -> bool: ...
 
 
-def confidence_text(issue: Issue) -> str:
-    """신뢰도를 오류 확률처럼 보이지 않게, 참고값임을 밝히고 불확실하면 그 사실을 알린다."""
-    shown = "—" if issue.confidence is None else f"{round(issue.confidence * 100)}%"
-    text = f"신뢰도(참고값): {shown} — 오류 확률이 아닙니다."
+def uncertainty_text(issue: Issue) -> str:
+    """불확실하면 그 사실을 알린다. 신뢰도 수치는 오류 확률처럼 읽혀 화면에 보이지 않는다."""
     uncertain = issue.verdict is Verdict.UNDETERMINED or (
         issue.confidence is not None and issue.confidence < _UNCERTAIN_BELOW
     )
-    return text + (" AI 인식이 불확실합니다." if uncertain else "")
+    return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if uncertain else ""
 
 
 class ReviewPage(QWidget):
@@ -141,6 +143,7 @@ class ReviewPage(QWidget):
         self.table_view.horizontalHeader().setVisible(False)
         self.table_view.horizontalHeader().setStretchLastSection(False)
         self.empty_label = QLabel("")
+        self.empty_label.setWordWrap(True)
 
         # 하단 상세 (DET-01~10)
         self.detail_hint_label = QLabel(NO_SELECTION)
@@ -227,7 +230,7 @@ class ReviewPage(QWidget):
         splitter.setChildrenCollapsible(False)
         splitter.setHandleWidth(12)
         self.tabs = QTabWidget()
-        self.tabs.addTab(list_card, "문제 목록")
+        self.tabs.addTab(list_card, "후보 목록")
         self.compare_view = CompareView()
         self.tabs.addTab(self.compare_view, "대조 보기")
         self.tabs.currentChanged.connect(self._on_tab_changed)
@@ -309,7 +312,7 @@ class ReviewPage(QWidget):
         self.table_view.setModel(self._model)
         self.table_view.selectionModel().selectionChanged.connect(self._on_selection_changed)
         self.table_view.resizeColumnsToContents()
-        self.table_view.setColumnHidden(1, True)  # 유형·AI 판정은 상세 패널에서 본다
+        self.table_view.setColumnHidden(1, True)  # 유형·자동 판정은 상세 패널에서 본다
         self.table_view.setColumnHidden(3, True)
         self.table_view.horizontalHeader().setSectionResizeMode(
             2, QHeaderView.ResizeMode.Stretch
@@ -427,9 +430,10 @@ class ReviewPage(QWidget):
                           self.compare_label, self.verdict_label, self.confidence_label,
                           self.status_label):
                 label.setText("")
+            self.confidence_label.setHidden(True)
             return
         screen = issue.source is not IssueSource.M1
-        self.kind_label.setText(f"문제 유형: {ISSUE_KIND_LABELS[issue.kind]}")
+        self.kind_label.setText(f"후보 유형: {ISSUE_KIND_LABELS[issue.kind]}")
         self.span_label.setText(
             f"발생 구간: {format_time(issue.start_s)} ~ {format_time(issue.end_s)}"
         )
@@ -437,8 +441,10 @@ class ReviewPage(QWidget):
         self.speech_label.setText(issue.speech_text or "—")
         self.compare_title_label.setText("화면 문자" if screen else "자막")
         self.compare_label.setText(issue.comparison_text or "—")
-        self.verdict_label.setText(f"AI 판정: {VERDICT_LABELS[issue.verdict]}")
-        self.confidence_label.setText(confidence_text(issue))
+        self.verdict_label.setText(f"자동 판정: {VERDICT_LABELS[issue.verdict]}")
+        uncertainty = uncertainty_text(issue)
+        self.confidence_label.setText(uncertainty)
+        self.confidence_label.setHidden(not uncertainty)
         self.status_label.setText(f"검수 상태: {REVIEW_STATUS_LABELS[issue.review_status]}")
         theme.set_tone(self.status_label, _STATUS_TONES[issue.review_status])
 
@@ -467,9 +473,9 @@ class ReviewPage(QWidget):
         if self._state is None:
             return
         s = self._state.summary()
-        self.total_label.setText(f"탐지 문제  ·  {s.total}건")
+        self.total_label.setText(f"검수 후보  ·  {s.total}건")
         self.unreviewed_label.setText(f"미검토 {s.unreviewed}")
-        self.confirmed_label.setText(f"확정 {s.confirmed}")
+        self.confirmed_label.setText(f"확정한 문제 {s.confirmed}")
         self.dismissed_label.setText(f"기각 {s.dismissed}")
         parts = [f"{VERDICT_LABELS[v]} {s.by_verdict.get(v, 0)}" for v in VERDICT_LABELS]
         self.verdict_summary_label.setText(" · ".join(parts))
@@ -477,7 +483,10 @@ class ReviewPage(QWidget):
     def _refresh_empty_label(self) -> None:
         shown = self._model.rowCount() if self._model is not None else 0
         has_data = bool(self._state and self._state.issues)
-        self.empty_label.setText(NO_MATCH if has_data and shown == 0 else "")
+        if self._state is not None and not has_data:
+            self.empty_label.setText(NO_CANDIDATES)
+        else:
+            self.empty_label.setText(NO_MATCH if has_data and shown == 0 else "")
 
     # ----- 내보내기·재생 오류 -----
 

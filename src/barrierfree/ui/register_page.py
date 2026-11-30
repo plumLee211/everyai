@@ -34,14 +34,14 @@ from barrierfree.ui.issue_model import format_time
 HINT_NO_VIDEO = "영상 파일을 선택하세요"
 SUBTITLE_PLACEHOLDER = "연결할 자막 파일을 선택하세요"
 SUPPORTED_NOTE = "MP4, MOV, MKV, AVI, WMV 파일을 지원합니다"
-NOTICE_WITH_SUBTITLE = "등록한 자막 파일을 기준으로 음성·자막 일치 여부를 점검합니다."
+NOTICE_WITH_SUBTITLE = "등록한 자막 파일을 음성과 대조해 확인할 후보를 표시합니다."
 NOTICE_WITHOUT_SUBTITLE = (
-    "자막 파일이 없습니다. 영상에 포함된 자막을 자동 추출하여 점검합니다. "
-    "영상에도 자막이 없다면 자막 부재로 안내합니다."
+    "자막 파일이 없습니다. 영상 하단의 자막을 OCR로 추출해 대조합니다. "
+    "추출하지 못하면 음성↔자막 점검은 하지 않습니다."
 )
 SERVICE_NOTE = (
-    "영상의 음성·자막·화면 정보를 분석해 검수할 항목을 제안합니다. "
-    "분석 결과는 사용자가 직접 확인하고 확정합니다."
+    "영상의 음성·자막·화면 글자를 대조해 검수할 후보를 표시합니다. "
+    "접근성 기준 충족을 판정하지 않으며, 결과는 사용자가 직접 확인하고 확정합니다."
 )
 SUBTITLE_MODE_WITH = "OCR + 등록 자막 비교"
 SUBTITLE_MODE_WITHOUT = "영상 속 자막 자동 추출"
@@ -97,9 +97,10 @@ class RegisterPage(QWidget):
         self._busy = False
 
         # 화면 1(영상 없음)
-        self.title_label = theme.role(QLabel("접근성 품질 점검을 시작해 보세요"), "title")
+        self.title_label = theme.role(QLabel("영상의 정보 전달을 검수해 보세요"), "title")
         self.intro_label = theme.role(
-            QLabel("영상과 자막을 등록하면 AI가 접근성 관련 문제를 찾아드립니다."), "muted"
+            QLabel("영상과 자막을 등록하면 음성·화면 글자·자막을 대조해 확인할 후보를 표시합니다."),
+            "muted",
         )
         self.hint_label = QLabel(HINT_NO_VIDEO)
         self.hint_label.setStyleSheet("font-size: 15px; font-weight: 600;")

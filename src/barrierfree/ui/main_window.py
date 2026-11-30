@@ -57,14 +57,14 @@ from barrierfree.ui.worker import AnalysisWorker
 
 logger = logging.getLogger(__name__)
 
-WINDOW_TITLE = "배리어프리 영상 AI 점검 도구"
+WINDOW_TITLE = "영상의 틈 — 음성·화면 정보 전달 검수 보조"
 BRAND = "영상의 틈"
 NEW_WORK_TITLE = "새 영상 점검"
 RECENT_LIMIT = 5
 HELP_TEXT = (
     "1. 영상(과 자막 파일)을 선택합니다.\n"
-    "2. 분석을 시작하면 음성·자막·화면 글자를 비교합니다.\n"
-    "3. 검수 화면에서 탐지된 항목을 확인해 확정하거나 기각하고, 결과를 CSV로 내보냅니다."
+    "2. 분석을 시작하면 음성·자막·화면 글자를 대조해 확인할 후보를 표시합니다.\n"
+    "3. 검수 화면에서 후보를 직접 확인해 확정하거나 기각하고, 결과를 CSV로 내보냅니다."
 )
 FLUSH_INTERVAL_MS = 30_000  # 검수 시간을 이 주기로 저장해, 비정상 종료에도 대부분 남게 한다
 PLAYBACK_TICK_MS = 1_000  # 영상을 보고 있는 시간도 검수 활동으로 세기 위한 확인 주기

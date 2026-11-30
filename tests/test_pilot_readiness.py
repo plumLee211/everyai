@@ -253,5 +253,9 @@ def test_the_review_page_says_what_is_not_checked(page) -> None:  # noqa: ANN001
     widget.limits_button.click()
     [(title, text)] = dialogs.infos
     assert "점검" in title
-    for phrase in ("문장의 뜻", "순서", "화면해설", "지적이 없", "보증하지 않습니다"):
+    for phrase in ("문장의 뜻", "순서", "화면해설", "후보가 없", "보증하지 않습니다"):
         assert phrase in text
+    for heading in ("점검하는 것", "놓치거나 잘못 알릴 수 있는 것", "하지 않는 것"):
+        assert heading in text
+    for limit in ("요약·의역", "자막이 아닌 화면 글자", "원본 영상", "인증"):
+        assert limit in text

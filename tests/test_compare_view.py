@@ -104,7 +104,7 @@ def test_a_row_with_findings_shows_how_many_and_leads_to_them(
 ) -> None:
     first, second = issue(1.0), issue(2.0)
     view.set_content(DATA, [first, second], [])
-    assert "지적 2" in _text(view)
+    assert "검수 후보 2" in _text(view)
     with qtbot.waitSignal(view.issue_requested) as signal:
         view.handle_link("issue:0")
     assert signal.args == [first.id]
@@ -126,7 +126,7 @@ def test_a_screen_finding_is_marked_on_the_row_that_shows_its_text(view: Compare
                     comparison_text="새 글자 3월 9일")
     view.set_content(data, [finding], [])
     first, second = _text(view).split("00:10~00:20")
-    assert "지적" not in first and "지적 1" in second and "새 글자 3월 9일" in second
+    assert "검수 후보" not in first and "검수 후보 1" in second and "새 글자 3월 9일" in second
 
 
 def test_a_suspected_gap_in_a_silence_is_still_shown(view: CompareView) -> None:
@@ -205,7 +205,7 @@ def test_the_review_page_opens_on_the_issue_list(page) -> None:  # noqa: ANN001
     widget, _ = page
     assert widget.tabs.currentIndex() == 0
     titles = [widget.tabs.tabText(i) for i in range(widget.tabs.count())]
-    assert titles == ["문제 목록", "대조 보기"]
+    assert titles == ["후보 목록", "대조 보기"]
     assert not widget.detail_card.isHidden()
 
 
