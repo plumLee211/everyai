@@ -84,7 +84,8 @@ def test_a_value_missing_from_the_subtitle_shows_both_and_the_missing_value() ->
     assert issue.kind is IssueKind.VALUE_MISSING
     assert result.kind is SuggestionKind.FIX_SUBTITLE and result.candidate == issue.speech_text
     text = "\n".join(result.evidence)
-    assert "자막: 신청해 주세요" in text and "'3월 5일'" in text
+    assert "'3월 5일'" in text
+    assert "신청해 주세요" not in text  # 원문은 비교 자료에 한 번만 보인다
     assert "OCR" in result.caution
 
 
@@ -436,3 +437,17 @@ def test_the_export_error_says_which_file_to_move(env: Env, tmp_path: Path) -> N
     state = env.open()
     with pytest.raises(ExportError, match=path.name):
         state.export_csv(tmp_path / "x.csv")
+
+
+def test_evidence_does_not_repeat_the_materials_shown_above_it() -> None:
+    speech = [_speech("안내를 시작합니다", 30.0, 34.0)]
+    findings = [
+        _m1("신청은 가까운 주민센터에서 합니다", None),
+        _m1("신청은 3월 5일까지입니다", "신청 마감 3월 6일"),
+        _screen("문의 02-123-4567", speech),
+    ]
+    for issue in findings:
+        text = "\n".join(suggest(issue, SubtitleSource.FILE, speech).evidence)
+        assert "음성 인식:" not in text and "화면 글자:" not in text and "자막:" not in text
+        for original in (issue.speech_text, issue.comparison_text):
+            assert not original or original not in text

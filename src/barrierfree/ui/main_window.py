@@ -127,6 +127,7 @@ class MainWindow(QMainWindow):
         self.work_label.setObjectName("WorkTitle")
         self.stage_label = QLabel("")  # 경로 표시줄: "작업 / 영상 점검 / 등록"
         self.stage_label.setObjectName("Breadcrumb")
+        self.menu_button = QPushButton("메뉴")
         self.help_button = QPushButton("도움말")
         self.header_settings_button = QPushButton("설정")  # 사이드바 '설정' 메뉴
         self.new_work_button = QPushButton(NEW_WORK_TITLE)  # 사이드바 '최근 작업' 맨 위
@@ -188,6 +189,10 @@ class MainWindow(QMainWindow):
         row = QHBoxLayout(header)
         row.setContentsMargins(24, 0, 24, 0)
         row.setSpacing(14)
+        self.menu_button.setToolTip("작업, 설정, 최근 작업을 펼치거나 접습니다.")
+        self.menu_button.setAccessibleName("작업 메뉴 펼치기·접기")
+        self.menu_button.clicked.connect(self._toggle_sidebar)
+        row.addWidget(self.menu_button)
         row.addWidget(self.product_label)
         row.addWidget(self.work_label)
         row.addStretch(1)
@@ -195,7 +200,7 @@ class MainWindow(QMainWindow):
         return header
 
     def _build_sidebar(self) -> QWidget:
-        side = QFrame()
+        side = self.sidebar = QFrame()
         side.setObjectName("Sidebar")
         side.setFixedWidth(216)
         col = QVBoxLayout(side)
@@ -223,6 +228,9 @@ class MainWindow(QMainWindow):
         col.addLayout(self.recent_box)
         col.addStretch(1)
         return side
+
+    def _toggle_sidebar(self) -> None:
+        self.sidebar.setHidden(not self.sidebar.isHidden())
 
     def _refresh_recent(self) -> None:
         """사이드바 '최근 작업'을 실제 분석 기록(완료된 세션)으로 채운다."""
@@ -295,7 +303,12 @@ class MainWindow(QMainWindow):
 
     def _set_stage(self, stage: str, work: str = "") -> None:
         self.stage_label.setText(f"작업  /  영상 점검  /  {stage}")
-        self.stage_label.setHidden(stage == STAGE_REVIEW)  # 검수 화면은 자체 경로 표시줄을 쓴다
+        reviewing = stage == STAGE_REVIEW
+        self.stage_label.setHidden(reviewing)  # 검수 화면은 자체 제목 줄을 쓴다
+        # 검수 화면은 영상과 후보에 자리를 쓴다. 사이드바는 [메뉴]로 펼친다
+        self.sidebar.setHidden(reviewing)
+        self.menu_button.setHidden(not reviewing)
+        self.work_label.setHidden(reviewing)  # 파일 이름은 검수 제목 한 곳에만 둔다
         self.work_label.setText(work or NEW_WORK_TITLE)
 
     def _show_register(self) -> None:

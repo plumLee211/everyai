@@ -748,6 +748,28 @@ def test_recent_works_cannot_be_opened_while_analyzing(
     assert env.window.recent_box.itemAt(0).widget().isEnabled()
 
 
+def test_the_sidebar_folds_away_only_while_reviewing(
+    qtbot: QtBot, repo: Repository, tmp_path: Path
+) -> None:
+    env = make_env(qtbot, repo, tmp_path)
+    window = env.window
+    assert not window.sidebar.isHidden() and window.menu_button.isHidden()
+    env.start_analysis()
+    env.wait_for("review_page")
+    assert window.sidebar.isHidden() and not window.menu_button.isHidden()
+    assert window.work_label.isHidden()  # 파일 이름은 검수 제목 한 곳에만
+    assert window.menu_button.accessibleName() and window.menu_button.toolTip()
+    window.menu_button.click()
+    assert not window.sidebar.isHidden()
+    window.menu_button.click()
+    assert window.sidebar.isHidden()
+    window.menu_button.click()
+    window.new_work_button.click()  # 펼친 사이드바의 기능은 그대로다
+    env.wait_for("register_page")
+    assert not window.sidebar.isHidden() and window.menu_button.isHidden()
+    assert not window.work_label.isHidden()
+
+
 def test_sidebar_new_work_returns_to_register_and_help_explains_the_flow(
     qtbot: QtBot, repo: Repository, tmp_path: Path
 ) -> None:

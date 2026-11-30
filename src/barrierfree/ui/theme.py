@@ -22,6 +22,8 @@ COLORS = {
     "app_bg": "#F5F6FA",
     "sidebar_bg": "#F8F9FC",
     "tile_bg": "#F8F9FC",
+    "info_bg": "#E8EEFC",
+    "info_fg": "#2F5BD0",
     "success_bg": "#E4F4EA",
     "success_fg": "#2C7A4B",
     "warn_bg": "#FFF3D1",
@@ -185,6 +187,11 @@ QScrollArea#ReviewScroll, QScrollArea#DetailScroll, QScrollArea#NoticeBox {{
     background: transparent; border: 0; }}
 #DetailScrollBody {{ background: transparent; }}
 
+/* ---- 메뉴 ---- */
+QMenu {{ background: {c["surface"]}; border: 1px solid {c["border"]}; padding: 4px; }}
+QMenu::item {{ padding: 8px 18px; border-radius: 6px; }}
+QMenu::item:selected {{ background: {c["primary_weak"]}; color: {c["text"]}; }}
+
 /* ---- 스크롤바 ---- */
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
@@ -206,6 +213,11 @@ QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QFrame[compare="speech"] {{ background: {c["tile_bg"]}; border: 0; border-radius: 8px; }}
 QFrame[compare="subtitle"] {{ background: {c["primary_weak"]}; border: 0; border-radius: 8px; }}
 QFrame[compare] QLabel {{ background: transparent; }}
+/* 상세는 원문을 읽는 곳이라 글자를 조금 키운다 */
+QFrame[detail="true"] QLabel {{ font-size: 14px; }}
+QFrame[detail="true"] QLabel[role="section"] {{ font-size: 16px; }}
+QFrame[detail="true"] QLabel[role="caption"] {{ font-size: 12px; }}
+QFrame[detail="true"] QLabel[chip="true"] {{ font-size: 11px; }}
 
 /* ---- OCR 영역 미리보기(분석 설정) ---- */
 #OcrPreview {{ background: {c["player_bg"]}; border-radius: 8px; }}

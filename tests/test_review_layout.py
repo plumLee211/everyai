@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtWidgets import QWidget
+from PyQt6.QtWidgets import QLabel, QWidget
 from pytestqt.qtbot import QtBot
 
 from barrierfree.analysis.compare_rows import CompareData
@@ -36,8 +36,10 @@ from barrierfree.ui.issue_card import CARD_HEIGHT, IssueCardDelegate
 from barrierfree.ui.review_page import ReviewPage
 from tests.fakes import FakeDialogs, FakePlayer, make_state
 
-SMALLEST = (710, 600)  # 최소 창(1000x680)의 본문
-COMMON = [(990, 720), (1150, 820)]  # 1280x800, 1440x900 창의 본문
+# 검수 화면에서는 사이드바를 숨긴다. 괄호는 앱 창의 크기다.
+SMALLEST = (944, 600)  # 1000x680
+MENU_OPEN = (710, 600)  # 1000x680에서 사이드바를 펼친 상태
+COMMON = [(1224, 720), (1384, 820)]  # 1280x800, 1440x900
 DATA = CompareData(
     speech=[SpeechSegment(10.0, 20.0, "안내 말", -0.2, 0.0)],
     screen=[ScreenText("문의 02-123-4567", 30.0, 40.0, 0.9, None)],
@@ -154,7 +156,7 @@ def test_without_a_selection_the_detail_is_one_line(open_page: Open) -> None:
         assert not button.isHidden()
 
 
-@pytest.mark.parametrize("size", [SMALLEST, *COMMON])
+@pytest.mark.parametrize("size", [MENU_OPEN, SMALLEST, *COMMON])
 def test_review_buttons_are_visible_without_scrolling(
     open_page: Open, qtbot: QtBot, size: tuple[int, int]
 ) -> None:
@@ -179,7 +181,7 @@ def test_the_suggested_text_is_visible_without_scrolling_the_detail(
         assert widget.isVisible() and 0 <= top and top + widget.height() <= viewport.height()
 
 
-@pytest.mark.parametrize("size", [SMALLEST, *COMMON])
+@pytest.mark.parametrize("size", [MENU_OPEN, SMALLEST, *COMMON])
 def test_the_page_never_scrolls_sideways_and_keeps_the_panel_wide_enough(
     open_page: Open, qtbot: QtBot, size: tuple[int, int]
 ) -> None:
@@ -206,7 +208,7 @@ def test_the_whole_screen_fits_a_1440_by_900_window_without_scrolling(
         cues=[SubtitleCue(10, 30, "가"), SubtitleCue(20, 40, "나")],
     )
     page = open_page(
-        [_issue(10), _issue(11), _issue(12, IssueSource.M2)], size=(1150, 820), data=crowded
+        [_issue(10), _issue(11), _issue(12, IssueSource.M2)], size=(1384, 820), data=crowded
     )
     assert sum(track.lanes > 1 for track in page.timeline.canvas.tracks) == 4
     page.table_view.selectRow(0)
@@ -276,10 +278,13 @@ def test_input_states_say_what_is_missing(
     assert expected in open_page(**kwargs).sources_label.text()
 
 
-def test_video_information_shows_only_what_is_known(open_page: Open) -> None:
-    text = open_page().video_meta_label.text()
-    assert "안내 영상.mp4" in text and "길이 10:00" in text
+def test_the_title_names_the_video_once_with_only_what_is_known(open_page: Open) -> None:
+    page = open_page()
+    text = page.video_name_label.text()
+    assert "영상 검수" in text and "안내 영상.mp4" in text and "길이 10:00" in text
     assert "해상도" not in text and "언어" not in text
+    others = [w.text() for w in page.findChildren(QLabel) if w is not page.video_name_label]
+    assert not any("안내 영상.mp4" in other for other in others)
 
 
 # ---------- 리뷰에서 확인한 문제 ----------
@@ -360,7 +365,170 @@ def test_the_detail_size_the_user_chose_survives_closing_it(
     assert abs(page.list_splitter.sizes()[0] - chosen[0]) <= 3
 
 
-def test_the_video_information_is_plain_text(open_page: Open) -> None:
+def test_the_video_name_is_plain_text(open_page: Open) -> None:
     page = open_page(video_name="<b>안내.mp4")  # macOS는 파일 이름에 <를 허용한다
-    assert page.video_meta_label.textFormat() == Qt.TextFormat.PlainText
-    assert "&lt;b&gt;" in page.video_meta_label.toolTip()
+    assert page.video_name_label.textFormat() == Qt.TextFormat.PlainText
+    assert "&lt;b&gt;" in page.video_name_label.toolTip()
+
+
+# ---------- 가독성 개선 (video-teum-ui-refinement.md) ----------
+
+
+def _y(page: ReviewPage, widget: QWidget) -> int:
+    return widget.mapTo(page, QPoint(0, 0)).y()
+
+
+@pytest.mark.parametrize("size", COMMON)
+def test_the_timeline_sits_under_the_video_and_the_panel_uses_the_full_height(
+    open_page: Open, size: tuple[int, int]
+) -> None:
+    page = open_page(size=size)
+    left = page.main_splitter.widget(0)
+    assert left is not None and left.isAncestorOf(page.timeline)
+    assert left.isAncestorOf(page.player)  # type: ignore[arg-type]
+    assert 320 <= page.tabs.width() <= 440
+    assert abs(page.tabs.height() - page.main_splitter.height()) <= 2
+
+
+@pytest.mark.parametrize("size", COMMON)
+def test_three_candidates_stay_readable_next_to_the_detail(
+    open_page: Open, qtbot: QtBot, size: tuple[int, int]
+) -> None:
+    page = open_page([_issue(i * 20) for i in range(12)], size=size)
+    page.table_view.selectRow(1)
+    qtbot.wait(40)
+    assert CARD_HEIGHT <= 60
+    assert page.table_view.viewport().height() >= CARD_HEIGHT * 3
+
+
+def test_the_long_reason_is_in_the_detail_not_in_the_row(open_page: Open) -> None:
+    page = open_page()
+    index = page.table_view.model().index(0, 2)
+    assert "사유 설명" in index.data(Qt.ItemDataRole.AccessibleTextRole)  # 읽기 도구에는 남는다
+    assert "사유 설명" in index.data(Qt.ItemDataRole.ToolTipRole)
+
+
+def test_the_detail_reads_reason_then_materials_then_suggestion(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    page = open_page(size=(1384, 820))
+    page.table_view.selectRow(1)
+    qtbot.wait(30)
+    order = [_y(page, w) for w in (page.reason_label, page.speech_label, page.compare_label,
+                                   page.suggestion_panel, page.confirm_button)]
+    assert order == sorted(order)
+
+
+def test_each_original_text_appears_once_besides_the_editable_candidate(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    said = "참가비는 현장에서 납부합니다라고 말한 문장"
+    page = open_page([_issue(10, text=said)], size=(1384, 820))
+    page.table_view.selectRow(0)
+    qtbot.wait(30)
+    labels = [w.text() for w in page.detail_card.findChildren(QLabel) if w.isVisible()]
+    assert sum(said in text for text in labels if "사유" not in text) == 2  # 음성 1, 자막 1
+
+
+@pytest.mark.parametrize(
+    ("source", "title"),
+    [(SubtitleSource.FILE, "자막 파일"), (SubtitleSource.OCR, "추출한 자막")],
+)
+def test_the_materials_name_where_they_came_from(
+    open_page: Open, source: SubtitleSource, title: str
+) -> None:
+    page = open_page(source=source)
+    page.table_view.selectRow(0)
+    assert page.speech_title_label.text() == "음성 인식"
+    assert page.compare_title_label.text() == title
+    page.table_view.selectRow(1)
+    assert page.compare_title_label.text() == "화면 글자"
+
+
+def test_an_empty_material_box_is_hidden(open_page: Open) -> None:
+    only_speech = Issue(
+        source=IssueSource.M1, kind=IssueKind.SUBTITLE_MISSING, verdict=Verdict.ERROR,
+        start_s=1, end_s=2, reason="대응하는 자막을 찾지 못했습니다.", speech_text="말",
+    )
+    page = open_page([only_speech])
+    page.table_view.selectRow(0)
+    assert page.compare_label.parentWidget().isHidden()  # type: ignore[union-attr]
+    assert not page.speech_label.parentWidget().isHidden()  # type: ignore[union-attr]
+
+
+def test_a_confirmed_problem_is_not_coloured_like_success(open_page: Open) -> None:
+    page = open_page()
+    assert page.confirmed_label.property("tone") != "success"
+    page.table_view.selectRow(0)
+    page.confirm_button.click()
+    assert page.status_label.property("tone") != "success"
+
+
+def test_the_summary_is_closed_until_asked_for(open_page: Open, qtbot: QtBot) -> None:
+    page = open_page()
+    assert page.summary_panel.isHidden()
+    assert page.progress_label.isVisible() and page.unreviewed_label.isVisible()
+    page.summary_button.click()
+    qtbot.wait(10)
+    for label in (page.verdict_summary_label, page.direction_label, page.sources_label):
+        assert label.isVisible()
+    page.summary_button.click()
+    assert page.summary_panel.isHidden()
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "expected"),
+    [
+        ({"data": None}, "대조 자료 없음"),
+        ({"source": SubtitleSource.NONE}, "자막 파일 미제공"),
+        ({"notes": [AnalysisNote(NoteCode.SPEECH_MAYBE_MISSED, NoteSource.STT, "m", 1, 3)]},
+         "누락 의심 1건"),
+        ({"data": CompareData([SpeechSegment(1, 2, "말", -0.2, 0.0)], [], [], [])},
+         "화면 글자: 인식 결과 없음"),
+    ],
+)
+def test_input_problems_are_said_while_the_summary_is_closed(
+    open_page: Open, kwargs: dict[str, object], expected: str
+) -> None:
+    page = open_page(**kwargs)
+    assert page.summary_panel.isHidden() and page.source_warning_label.isVisible()
+    assert "입력 자료 주의" in page.source_warning_label.text()
+    assert expected in page.source_warning_label.text()
+
+
+def test_the_progress_line_does_not_stretch_its_chips(open_page: Open) -> None:
+    page = open_page(size=(1384, 820))
+    for widget in (page.unreviewed_label, page.confirmed_label, page.dismissed_label,
+                   page.summary_button):
+        assert widget.width() <= widget.sizeHint().width() + 4
+
+
+def test_normal_input_adds_no_warning_line(open_page: Open) -> None:
+    assert not open_page().source_warning_label.isVisible()
+
+
+def test_filters_open_on_request_say_how_many_apply_and_reset(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    page = open_page()
+    assert page.filter_row.isHidden() and page.filter_button.text() == "필터"
+    page.filter_button.click()
+    qtbot.wait(10)
+    assert page.group_filter.isVisible() and page.verdict_filter.isVisible()
+    page.group_filter.setCurrentIndex(1)
+    page.status_filter.setCurrentIndex(1)
+    assert page.filter_button.text() == "필터 (2)"
+    page.filter_button.click()  # 접어도 적용 중임이 보인다
+    assert page.filter_row.isHidden() and page.filter_button.text() == "필터 (2)"
+    page.filter_button.click()
+    page.filter_reset_button.click()
+    assert page.filter_button.text() == "필터"
+    assert page.table_view.model().rowCount() == 3
+
+
+def test_both_exports_are_in_one_menu(open_page: Open) -> None:
+    page = open_page()
+    menu = page.export_menu_button.menu()
+    assert menu is not None
+    assert menu.actions() == [page.export_action, page.metrics_action]
+    assert "CSV" in page.export_action.text() and "지표" in page.metrics_action.text()

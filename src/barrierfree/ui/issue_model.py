@@ -22,8 +22,8 @@ from barrierfree.ui import theme
 
 _STATUS_COLORS = {
     ReviewStatus.UNREVIEWED: theme.COLORS["warn_fg"],
-    ReviewStatus.CONFIRMED: theme.COLORS["success_fg"],
-    ReviewStatus.DISMISSED: theme.COLORS["danger_fg"],
+    ReviewStatus.CONFIRMED: theme.COLORS["info_fg"],
+    ReviewStatus.DISMISSED: theme.COLORS["neutral_fg"],
 }
 
 COLUMNS = ("시간", "유형", "내용", "자동 판정", "상태")

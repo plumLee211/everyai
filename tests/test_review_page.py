@@ -122,7 +122,7 @@ def test_detail_panel_shows_the_comparison(env: Env) -> None:
 
 def test_screen_issue_labels_the_comparison_as_screen_text(env: Env) -> None:
     env.select(2)
-    assert "화면 문자" in env.page.compare_title_label.text()
+    assert "화면 글자" in env.page.compare_title_label.text()
 
 
 @pytest.mark.parametrize(
@@ -263,7 +263,7 @@ def test_zero_issues_is_handled_and_does_not_claim_compliance(
     text = e.page.notices_label.text()
     assert "검수 후보가 0건" in text and "뜻이 아닙니다" in text
     assert "문제가 없다는 뜻이 아닙니다" in e.page.empty_label.text()  # 빈 목록 자리에도 알린다
-    assert e.page.export_button.isEnabled()  # 0건도 내보내기는 허용한다
+    assert e.page.export_action.isEnabled()  # 0건도 내보내기는 허용한다
 
 
 def test_no_subtitle_video_shows_a_session_level_notice(qtbot: QtBot, repo: Repository) -> None:
@@ -282,7 +282,7 @@ def test_pipeline_notices_are_displayed(qtbot: QtBot, repo: Repository) -> None:
 
 def test_export_writes_a_csv_with_a_sensible_default_name(env: Env, tmp_path: Path) -> None:
     env.dialogs.csv = tmp_path / "결과.csv"
-    env.page.export_button.click()
+    env.page.export_action.trigger()
     assert env.dialogs.csv_default_names == ["안내 영상_검수결과.csv"]
     assert (tmp_path / "결과.csv").is_file()
     assert env.dialogs.infos and "결과.csv" in env.dialogs.infos[0][1]
@@ -290,7 +290,7 @@ def test_export_writes_a_csv_with_a_sensible_default_name(env: Env, tmp_path: Pa
 
 def test_export_names_both_saved_files(env: Env, tmp_path: Path) -> None:
     env.dialogs.csv = tmp_path / "결과.csv"
-    env.page.export_button.click()
+    env.page.export_action.trigger()
     [(_, text)] = env.dialogs.infos
     assert "결과.csv" in text and "결과_분석상태.csv" in text
 
@@ -300,7 +300,7 @@ def test_export_says_the_results_were_saved_when_only_the_state_file_failed(
 ) -> None:
     (tmp_path / "결과_분석상태.csv").mkdir()
     env.dialogs.csv = tmp_path / "결과.csv"
-    env.page.export_button.click()
+    env.page.export_action.trigger()
     assert (tmp_path / "결과.csv").is_file() and env.dialogs.infos == []
     [(title, text)] = env.dialogs.warnings
     assert "분석 상태" in title and "검수 결과는 저장했습니다" in text
@@ -308,14 +308,14 @@ def test_export_says_the_results_were_saved_when_only_the_state_file_failed(
 
 def test_export_cancel_does_nothing(env: Env) -> None:
     env.dialogs.csv = None
-    env.page.export_button.click()
+    env.page.export_action.trigger()
     assert env.dialogs.infos == [] and env.dialogs.warnings == []
 
 
 def test_export_failure_is_explained_and_retryable(env: Env, tmp_path: Path) -> None:
     env.dialogs.csv = tmp_path / "없는폴더" / "x.csv"
     (tmp_path / "없는폴더").write_text("파일이라 폴더를 만들 수 없다")
-    env.page.export_button.click()
+    env.page.export_action.trigger()
     assert env.dialogs.warnings and "CSV" in env.dialogs.warnings[0][1]
 
 
@@ -327,7 +327,7 @@ def test_database_error_while_exporting_is_explained_not_raised(
 
     monkeypatch.setattr(env.repo, "get_session", boom)
     env.dialogs.csv = tmp_path / "x.csv"
-    env.page.export_button.click()  # 예외가 슬롯 밖으로 새면 여기서 테스트가 실패한다
+    env.page.export_action.trigger()  # 예외가 슬롯 밖으로 새면 여기서 테스트가 실패한다
     assert env.dialogs.warnings and "CSV" in env.dialogs.warnings[0][1]
 
 
