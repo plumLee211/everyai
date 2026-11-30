@@ -223,12 +223,21 @@ class ReviewState:
         elif suspected:
             notices.insert(0, _MAYBE_UNCHECKED)
         joined = " ".join(notices)
+        codes = {n.code for n in saved}
         source = self.session.subtitle_source
-        if source is SubtitleSource.NONE and "자막이 없는" not in joined:
+        if (
+            source is SubtitleSource.NONE
+            and NoteCode.SUBTITLE_NONE not in codes
+            and "자막이 없는" not in joined
+        ):
             notices.append(
                 "자막이 없는 영상입니다. 음성별 자막 누락은 개별 문제로 표시하지 않습니다."
             )
-        elif source is SubtitleSource.OCR and "OCR" not in joined:
+        elif (
+            source is SubtitleSource.OCR
+            and NoteCode.SUBTITLE_FROM_OCR not in codes
+            and "OCR" not in joined
+        ):
             notices.append(
                 "영상에서 OCR로 추출한 자막 기준의 결과입니다. 인식 오류가 섞일 수 있어 "
                 "음성·자막 항목은 모두 '검수 필요'로 표시됩니다."

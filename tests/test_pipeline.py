@@ -254,7 +254,7 @@ def test_missing_subtitle_file_pauses_for_region_confirmation_then_checks_ocr_su
     }
     assert session.generated_srt_path is not None
     assert (env.data / session.generated_srt_path).is_file()
-    assert any("OCR" in n for n in result.notices)
+    assert any("OCR" in n and "자막 파일을 등록하지 않았습니다" in n for n in result.notices)
 
     [issue] = issues_of(env, result.session_id)
     assert issue.kind is IssueKind.VALUE_MISMATCH
@@ -269,7 +269,7 @@ def test_editor_can_say_the_video_has_no_subtitles(env: Any, make_video: MakeVid
     assert session.subtitle_source is SubtitleSource.NONE
     assert session.status is SessionStatus.COMPLETED
     assert issues_of(env, result.session_id) == []  # 개별 누락을 쏟아내지 않는다
-    assert any("자막이 없는" in n for n in result.notices)
+    assert any("점검을 하지 않았습니다" in n for n in result.notices)
 
 
 def test_adjusted_larger_region_rescans_the_subtitle_strip(env: Any, make_video: MakeVideo) -> None:
@@ -542,6 +542,74 @@ def test_video_without_audio_skips_stt_and_says_so(env: Any, make_video: MakeVid
     )
     assert stt.calls == 0
     assert any("오디오" in n for n in result.notices)
+
+
+def _final_states(events: list[StageEvent]) -> dict[Stage, StageEvent]:
+    return {e.stage: e for e in events if e.state != "RUNNING"}
+
+
+def test_stages_that_did_not_run_are_reported_as_skipped_not_done(
+    env: Any, make_video: MakeVideo
+) -> None:
+    events: list[StageEvent] = []
+    build(env, FakeStt(SPEECH), FakeOcr(), Scenes(), events=events).run(
+        make_video(seconds=10, audio=False), srt_for(env, SHOWN)
+    )
+    final = _final_states(events)
+    assert final[Stage.STT].state == "SKIPPED" and "오디오" in final[Stage.STT].message
+    # 비교할 음성이 없으므로 음성↔자막 비교도 하지 않았다
+    assert final[Stage.SUBTITLE_CHECK].state == "SKIPPED"
+    assert "마쳤" not in final[Stage.SUBTITLE_CHECK].message
+
+
+def test_subtitle_comparison_without_subtitles_is_reported_as_skipped(
+    env: Any, make_video: MakeVideo
+) -> None:
+    events: list[StageEvent] = []
+    pipeline = build(
+        env, FakeStt(SPEECH), FakeOcr(), Scenes(), events=events,
+        confirm=lambda est: RegionDecision(RegionAction.NONE),
+    )
+    pipeline.run(make_video(seconds=10), None)
+    final = _final_states(events)
+    assert final[Stage.STT].state == "DONE"
+    assert final[Stage.SUBTITLE_CHECK].state == "SKIPPED"
+    assert "자막" in final[Stage.SUBTITLE_CHECK].message
+
+
+def test_empty_results_are_not_announced_as_plain_success(
+    env: Any, make_video: MakeVideo
+) -> None:
+    events: list[StageEvent] = []
+    build(env, FakeStt([]), FakeOcr(), Scenes(), events=events).run(
+        make_video(seconds=10), srt_for(env, SHOWN)
+    )
+    final = _final_states(events)
+    assert "결과가 없습니다" in final[Stage.STT].message
+    assert "읽은 글자가 없습니다" in final[Stage.OCR].message
+    assert final[Stage.SUBTITLE_CHECK].state == "SKIPPED"
+
+
+@pytest.mark.parametrize(
+    ("confirm", "reason"),
+    [
+        pytest.param(lambda est: RegionDecision(RegionAction.NONE), "정해", id="사용자-선택"),
+        pytest.param(None, "찾지 못", id="자동-추정"),
+        pytest.param(
+            lambda est: RegionDecision(RegionAction.CONFIRMED, est.rect), "뜻은 아닙니다",
+            id="영역에-글자-없음",
+        ),
+    ],
+)
+def test_missing_subtitle_file_is_said_with_the_reason_nothing_was_compared(
+    env: Any, make_video: MakeVideo, confirm: Any, reason: str
+) -> None:
+    result = build(env, FakeStt(SPEECH), FakeOcr(), Scenes(), confirm=confirm).run(
+        make_video(seconds=10), None
+    )
+    assert result.subtitle_source is SubtitleSource.NONE
+    [notice] = [n for n in result.notices if "자막 파일을 등록하지 않았습니다" in n]
+    assert reason in notice and "점검을 하지 않았습니다" in notice
 
 
 def test_progress_events_cover_every_stage_in_order(env: Any, make_video: MakeVideo) -> None:

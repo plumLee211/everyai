@@ -65,6 +65,24 @@ def test_state_is_written_in_words_not_only_in_symbols_or_color(qtbot: QtBot) ->
     assert "음성 인식" in row and "진행 중" in row
 
 
+def test_a_skipped_stage_is_not_shown_as_completed(qtbot: QtBot) -> None:
+    page = make_page(qtbot)
+    page.on_event(event(Stage.STT, "RUNNING"))
+    page.on_event(event(Stage.STT, "SKIPPED", None, "영상에 오디오 트랙이 없습니다."))
+    assert page.stage_state(Stage.STT) == "건너뜀"
+    row = dict(page.stage_rows())[Stage.STT]
+    assert "건너뜀" in row and "완료" not in row
+
+
+def test_a_skipped_stage_stays_skipped_when_a_later_stage_fails(qtbot: QtBot) -> None:
+    page = make_page(qtbot)
+    page.on_event(event(Stage.STT, "SKIPPED", None, "건너뜀"))
+    page.on_event(event(Stage.OCR, "RUNNING", 0.1))
+    page.show_error(PipelineError("ERR-07", "실패", stage=Stage.OCR))
+    assert page.stage_state(Stage.STT) == "건너뜀"
+    assert page.stage_state(Stage.OCR) == "실패"
+
+
 def test_measurable_progress_shows_a_real_percentage(qtbot: QtBot) -> None:
     page = make_page(qtbot)
     page.on_event(event(Stage.OCR, "RUNNING", 0.4))

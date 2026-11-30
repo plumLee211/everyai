@@ -102,6 +102,9 @@ class StageEvent:
     message: str
 
 
+_NO_SUBTITLE_FILE = "자막 파일을 등록하지 않았습니다."
+
+
 class RegionAction(StrEnum):
     CONFIRMED = "CONFIRMED"
     ADJUSTED = "ADJUSTED"
@@ -449,7 +452,12 @@ class AnalysisPipeline:
             gaps = self._speech_gaps(audio, speech, info.duration_s, cancel, notes)
         self._measure(session_id, Stage.STT, started, cache_hit=stt_hit, count=len(speech),
                       unit="SEGMENT")
-        self._emit(Stage.STT, "DONE", 1.0, "음성 인식을 마쳤습니다.")
+        if audio is None:
+            self._emit(Stage.STT, "SKIPPED", None, "오디오 트랙이 없어 음성을 인식하지 않았습니다.")
+        elif not speech:
+            self._emit(Stage.STT, "DONE", 1.0, "음성 인식을 실행했지만 결과가 없습니다.")
+        else:
+            self._emit(Stage.STT, "DONE", 1.0, "음성 인식을 마쳤습니다.")
         cancel.raise_if_cancelled()
 
         # 3. 화면 문자 인식 (+ 자막 파일이 없으면 하단 자막 영역 스캔)
@@ -489,7 +497,11 @@ class AnalysisPipeline:
             hits.extend(scan_hits)
         self._measure(session_id, Stage.OCR, started, cache_hit=all(hits),
                       count=len(full_obs), unit="FRAME")
-        self._emit(Stage.OCR, "DONE", 1.0, "화면 글자 인식을 마쳤습니다.")
+        self._emit(
+            Stage.OCR, "DONE", 1.0,
+            "화면 글자 인식을 마쳤습니다." if full.texts or full.uncertain
+            else "화면 글자 인식을 실행했지만 읽은 글자가 없습니다.",
+        )
         if self._dev is not None:
             self._dev.save_screen(path, session_id, full.texts, cancel, notices)
         cancel.raise_if_cancelled()
@@ -498,10 +510,18 @@ class AnalysisPipeline:
         started = time.perf_counter()
         self._emit(Stage.SUBTITLE_CHECK, "RUNNING", None, "음성과 자막을 비교하는 중입니다.")
         m1: list[Issue] = []
-        if source in (SubtitleSource.FILE, SubtitleSource.OCR):
+        skipped = ""
+        if source not in (SubtitleSource.FILE, SubtitleSource.OCR):
+            skipped = "비교할 자막이 없어 음성↔자막을 비교하지 않았습니다."
+        elif not speech:
+            skipped = "비교할 음성 인식 결과가 없어 음성↔자막을 비교하지 않았습니다."
+        else:
             m1 = check_subtitles(speech, cues, cfg, ocr_generated=source is SubtitleSource.OCR)
         self._measure(session_id, Stage.SUBTITLE_CHECK, started, count=len(m1), unit="ISSUE")
-        self._emit(Stage.SUBTITLE_CHECK, "DONE", 1.0, "자막 비교를 마쳤습니다.")
+        if skipped:
+            self._emit(Stage.SUBTITLE_CHECK, "SKIPPED", None, skipped)
+        else:
+            self._emit(Stage.SUBTITLE_CHECK, "DONE", 1.0, "자막 비교를 마쳤습니다.")
         cancel.raise_if_cancelled()
 
         # 5. 화면 정보 비교 (M2, M2-2)
@@ -656,9 +676,14 @@ class AnalysisPipeline:
 
         if decision.action is RegionAction.NONE:
             repo.set_subtitle(session_id, SubtitleSource.NONE, region={"decision": "NONE"})
+            why = (
+                "확인 화면에서 '영상에 자막 없음'으로 정해"
+                if self._confirm is not None
+                else "영상 하단에서 자막 영역을 찾지 못해"
+            )
             notes.append(AnalysisNote(
                 NoteCode.SUBTITLE_NONE, NoteSource.SUBTITLE,
-                "자막이 없는 영상입니다. 음성별 자막 누락은 개별로 표시하지 않습니다.",
+                f"{_NO_SUBTITLE_FILE} {why} 음성↔자막 점검을 하지 않았습니다.",
                 0.0, info.duration_s,
             ))
             return SubtitleSource.NONE, [], hits
@@ -678,7 +703,8 @@ class AnalysisPipeline:
             repo.set_subtitle(session_id, SubtitleSource.NONE, region={"decision": "NONE"})
             notes.append(AnalysisNote(
                 NoteCode.SUBTITLE_NONE, NoteSource.SUBTITLE,
-                "확인한 자막 영역에서 글자를 찾지 못해 자막이 없는 것으로 처리했습니다.",
+                f"{_NO_SUBTITLE_FILE} 확인한 자막 영역에서 글자를 찾지 못해 "
+                "음성↔자막 점검을 하지 않았습니다. 영상에 자막이 없다는 뜻은 아닙니다.",
                 0.0, info.duration_s,
             ))
             return SubtitleSource.NONE, [], hits
@@ -693,6 +719,7 @@ class AnalysisPipeline:
         )
         notes.append(AnalysisNote(
             NoteCode.SUBTITLE_FROM_OCR, NoteSource.SUBTITLE,
-            "OCR로 추출한 자막으로 점검합니다. 이 모드의 결과는 모두 검수가 필요합니다.",
+            f"{_NO_SUBTITLE_FILE} 영상 하단에서 OCR로 추출한 자막으로 점검합니다. "
+            "이 모드의 결과는 모두 검수가 필요합니다.",
         ))
         return SubtitleSource.OCR, cues, hits
