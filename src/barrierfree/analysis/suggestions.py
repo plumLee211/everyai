@@ -28,7 +28,7 @@ class SuggestionKind(StrEnum):
     ADD_SUBTITLE = "자막 추가"
     FIX_SUBTITLE = "자막 수정"
     ADD_NARRATION = "음성 안내 추가"
-    CHECK_VALUES = "서로 다른 값 확인"
+    CHECK_VALUES = "서로 다른 값·조건 확인"
     CHECK_SOURCE = "원본 영상 확인"
     JUDGE = "직접 판단"
 
@@ -175,6 +175,18 @@ def _by_kind(
         return Suggestion(
             SuggestionKind.CHECK_SOURCE,
             "인식이 불확실하거나 비교할 근거가 부족합니다. 원본 영상을 확인해 주세요.",
+        )
+    conditions = [
+        f"다른 표현: 음성 '{item.get('speech', '')}' / 자막 '{item.get('subtitle', '')}'"
+        for item in _records(issue, "condition")
+    ]
+    # 조건어가 반대인 자막에는, 값이 빠진 것이 함께 있어도 음성 문장을 후보로 내지 않는다
+    if conditions or issue.kind is IssueKind.CONDITION_MISMATCH:
+        values = _value_lines(issue)
+        return Suggestion(
+            SuggestionKind.CHECK_VALUES,
+            "조건을 나타내는 말이 서로 다릅니다. 어느 쪽이 맞는지 원본에서 확인하세요.",
+            [*conditions, *values],
         )
     if issue.kind in (IssueKind.VALUE_MISMATCH, IssueKind.SCREEN_VALUE_MISMATCH):
         return Suggestion(

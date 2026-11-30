@@ -254,7 +254,7 @@ def test_the_panel_follows_the_selection(env: Env) -> None:
     assert "자막 추가" in env.panel.title_label.text()
     assert env.panel.editor.toPlainText() == "접수는 월요일에 시작합니다"
     env.page.table_view.selectRow(1)
-    assert "서로 다른 값" in env.panel.title_label.text()
+    assert "서로 다른 값·조건" in env.panel.title_label.text()
     assert env.panel.editor.isHidden() and env.panel.copy_button.isHidden()
 
 
@@ -318,7 +318,7 @@ def test_the_csv_carries_direction_and_suggestion_after_the_old_columns(
         "음성 → 자막", "고친 자막", "사용자 수정",
     )
     assert (second["제안 종류"], second["제안 문구"], second["제안 수정 여부"]) == (
-        "서로 다른 값 확인", "", "",
+        "서로 다른 값·조건 확인", "", "",
     )
     assert third["점검 방향"] == "화면 글자 → 음성"
     assert third["제안 수정 여부"] == "자동 후보(미수정)"
@@ -451,3 +451,22 @@ def test_evidence_does_not_repeat_the_materials_shown_above_it() -> None:
         assert "음성 인식:" not in text and "화면 글자:" not in text and "자막:" not in text
         for original in (issue.speech_text, issue.comparison_text):
             assert not original or original not in text
+
+
+def test_a_reversed_condition_gets_no_candidate_and_shows_both_words() -> None:
+    issue = _m1("현장 접수가 가능합니다", "현장 접수가 불가합니다")
+    assert issue.kind is IssueKind.CONDITION_MISMATCH
+    result = suggest(issue, SubtitleSource.FILE)
+    assert result.kind is SuggestionKind.CHECK_VALUES and result.candidate is None
+    assert any("가능" in line and "불가" in line for line in result.evidence)
+    assert "어느 쪽이 맞는지" in result.guidance
+
+
+def test_a_missing_value_with_a_reversal_offers_no_subtitle_text() -> None:
+    """받아쓴 문장을 후보로 내면 반대인 두 말 중 음성이 맞다고 앱이 정한 것이 된다."""
+    issue = _m1("5일부터 참가비 3만원을 받습니다", "5일까지 참가비를 받습니다")
+    assert issue.kind is IssueKind.VALUE_MISSING and issue.evidence["condition"]
+    result = suggest(issue, SubtitleSource.FILE)
+    assert result.candidate is None and result.kind is SuggestionKind.CHECK_VALUES
+    text = "\n".join(result.evidence)
+    assert "부터" in text and "3만원" in text

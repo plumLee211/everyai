@@ -11,6 +11,7 @@ STT 신뢰도가 낮은 구간은 판정을 끝까지 수행한 뒤, 문제가 �
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 
@@ -20,7 +21,7 @@ from barrierfree.analysis.entities import (
     compare_entities,
     extract_entities,
 )
-from barrierfree.analysis.normalize import normalize_text
+from barrierfree.analysis.normalize import normalize_text, swapped_conditions
 from barrierfree.config import AnalysisConfig
 from barrierfree.models import (
     Issue,
@@ -32,6 +33,7 @@ from barrierfree.models import (
 )
 
 _MIN_MATCH_BLOCK = 2  # 한 글자 우연 일치(조사·어미)는 일치율에 세지 않는다
+_NEGATION = re.compile(r"않|없|못")
 
 
 @dataclass(frozen=True)
@@ -69,6 +71,49 @@ def _entity_payload(entity: Entity) -> dict[str, str]:
     return {"kind": entity.kind.value, "value": entity.value, "raw": entity.raw}
 
 
+def _reversed_condition(
+    segment: SpeechSegment, candidates: list[SubtitleCue], config: AnalysisConfig
+) -> _Finding | None:
+    """음성과 가장 비슷한 자막 **하나**에서 조건어가 서로 바뀌었는가.
+
+    이어 붙인 후보 전체와 비교하면 이웃 자막의 낱말이 바뀐 것을 가린다. 시간이 가장 많이 겹치는
+    자막을 고르면 자막이 1초쯤 밀렸을 때 'A는 가능, B는 불가' 같은 옆 문장과 비교하게 된다.
+    그래서 글자 일치율이 가장 높은 자막을 고르고(같으면 더 많이 겹치는 것), 같은 문장으로 보일
+    때(일치율이 기준 이상)만 본다. 한쪽에만 부정 표현이 있으면 낱말이 달라도 뜻이 같을 수 있어
+    판단하지 않는다.
+    """
+    spoken = normalize_text(segment.text)
+
+    def likeness(cue: SubtitleCue) -> tuple[float, float, float]:
+        shared = min(cue.end_s, segment.end_s) - max(cue.start_s, segment.start_s)
+        return (
+            _coverage(spoken, normalize_text(cue.text)),
+            shared,
+            -abs(cue.start_s - segment.start_s),
+        )
+
+    cue = max(candidates, key=likeness)
+    if likeness(cue)[0] < config.expression_similarity_min:
+        return None
+    # 낱말은 띄어쓰기를 남긴 글에서 찾는다. 지우면 '신청이 하루'에서 '이하'가 생긴다
+    said, shown = (normalize_text(t, keep_spaces=True) for t in (segment.text, cue.text))
+    if bool(_NEGATION.search(said)) != bool(_NEGATION.search(shown)):
+        return None
+    pairs = swapped_conditions(said, shown)
+    if not pairs:
+        return None
+    words = ", ".join(f"음성 '{before}' / 자막 '{after}'" for before, after in pairs)
+    return _Finding(
+        IssueKind.CONDITION_MISMATCH,
+        Verdict.REVIEW_REQUIRED,
+        f"조건을 나타내는 말이 서로 다릅니다 — {words}. 뜻이 바뀌었는지 확인하세요.",
+        {
+            "condition": [{"speech": before, "subtitle": after} for before, after in pairs],
+            "cue": cue.text,
+        },
+    )
+
+
 def _analyze(
     segment: SpeechSegment, cues: list[SubtitleCue], config: AnalysisConfig
 ) -> _Finding | None:
@@ -84,6 +129,7 @@ def _analyze(
     source_entities = extract_entities(segment.text)
     # 자막의 '3.15', '3/15' 표기를 날짜로 읽는다(자막에 추가로 읽힌 값은 무시되므로 안전하다).
     diff = compare_entities(source_entities, extract_entities(target_text, lenient_dates=True))
+    reversal = _reversed_condition(segment, candidates, config)
 
     if diff.mismatched or diff.missing:
         parts: list[str] = []
@@ -96,11 +142,14 @@ def _analyze(
         if diff.missing:
             names = ", ".join(f"{ENTITY_KIND_LABELS[e.kind]} '{e.raw}'" for e in diff.missing)
             parts.append(f"음성의 {names}이(가) 자막에서 확인되지 않습니다.")
+        if reversal is not None:  # 값의 지적에 가려 조건어의 반전이 사라지지 않게 함께 적는다
+            parts.append(reversal.reason)
         return _Finding(
             IssueKind.VALUE_MISMATCH if diff.mismatched else IssueKind.VALUE_MISSING,
             Verdict.ERROR,
             " / ".join(parts),
             {
+                **(reversal.evidence if reversal is not None else {}),
                 "speech_entities": [_entity_payload(e) for e in source_entities],
                 "mismatched": [
                     {"speech": _entity_payload(s), "subtitle": _entity_payload(t)}
@@ -109,6 +158,9 @@ def _analyze(
                 "missing": [_entity_payload(e) for e in diff.missing],
             },
         )
+
+    if reversal is not None:
+        return reversal
 
     if source_entities:
         return None  # 핵심 값이 모두 일치하면 글자 일치율이 낮아도 정상이다.

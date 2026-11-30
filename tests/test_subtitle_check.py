@@ -7,6 +7,7 @@ import pytest
 from barrierfree.analysis.subtitle_check import check_subtitles
 from barrierfree.config import AnalysisConfig
 from barrierfree.models import (
+    Issue,
     IssueKind,
     IssueSource,
     SpeechSegment,
@@ -293,3 +294,133 @@ def test_issues_are_sorted_by_time_and_carry_reference_confidence() -> None:
 def test_confidence_is_none_when_stt_gives_no_logprob() -> None:
     [issue] = check_subtitles([seg(0, 3, "안내 영상을 소개합니다", logprob=None)], [], CFG)
     assert issue.confidence is None
+
+
+# ---------- 서로 바뀌면 뜻이 달라지는 조건어 (P-01의 정해 둔 낱말만) ----------
+
+_REVERSED = [
+    pytest.param(
+        "12월 5일부터 신청할 수 있습니다", "12월 5일까지 신청할 수 있습니다", id="부터-까지"
+    ),
+    pytest.param("만 65세 이상이 대상입니다", "만 65세 이하가 대상입니다", id="이상-이하"),
+    pytest.param("참가비 5000원이 부과됩니다", "참가비 5000원이 면제됩니다", id="부과-면제"),
+    pytest.param("현장 접수가 가능합니다", "현장 접수가 불가합니다", id="가능-불가"),
+    pytest.param("현장 접수가 불가능합니다", "현장 접수가 가능합니다", id="불가능-가능"),
+]
+
+
+def _check_one(spoken: str, *shown: tuple[float, float, str], end: float = 6.0) -> list[Issue]:
+    speech = [SpeechSegment(0.0, end, spoken, -0.2, 0.0)]
+    cues = [SubtitleCue(a, b, text) for a, b, text in shown]
+    return check_subtitles(speech, cues, AnalysisConfig())
+
+
+@pytest.mark.parametrize(("spoken", "shown"), _REVERSED)
+def test_a_reversed_condition_word_is_a_candidate_to_check(spoken: str, shown: str) -> None:
+    [issue] = _check_one(spoken, (0.0, 6.0, shown))
+    assert issue.kind is IssueKind.CONDITION_MISMATCH
+    assert issue.verdict is Verdict.REVIEW_REQUIRED  # 낱말만 본 것이라 오류로 단정하지 않는다
+    assert "확인" in issue.reason and issue.evidence["condition"]
+
+
+@pytest.mark.parametrize(
+    ("spoken", "shown"),
+    [
+        pytest.param("5일부터 10일까지 신청합니다", "5일부터 10일까지 신청합니다", id="둘-다-있음"),
+        pytest.param("5일부터 10일까지 신청합니다", "5일부터 10일까지 신청", id="요약"),
+        pytest.param("만 65세 이상이 대상입니다", "만 65세 대상입니다", id="낱말만-빠짐"),
+        pytest.param("만 65세 대상입니다", "만 65세 이상 대상입니다", id="낱말만-추가"),
+        pytest.param(
+            "이상 증상이 있으면 알려 주세요", "이상 증상이 있으면 알려 주세요",
+            id="다른-뜻의-이상",
+        ),
+    ],
+)
+def test_matching_or_merely_missing_condition_words_are_not_reversals(
+    spoken: str, shown: str
+) -> None:
+    assert not [i for i in _check_one(spoken, (0.0, 6.0, shown))
+                if i.kind is IssueKind.CONDITION_MISMATCH]
+
+
+def test_a_neighbouring_sentence_with_the_other_word_is_not_a_reversal() -> None:
+    """가장 많이 겹치는 자막이 다른 문장이면 그 낱말로 반전을 말하지 않는다."""
+    found = _check_one(
+        "접수는 월요일부터 시작합니다",
+        (0.0, 1.0, "접수는 월요일부터 시작합니다"),
+        (1.0, 6.0, "서류는 금요일까지 내 주세요"),
+    )
+    assert not [i for i in found if i.kind is IssueKind.CONDITION_MISMATCH]
+
+
+def test_a_neighbouring_word_does_not_hide_the_reversal_in_the_same_sentence() -> None:
+    [issue] = _check_one(
+        "현장 접수가 가능합니다",
+        (0.0, 6.0, "현장 접수가 불가합니다"),
+        (6.5, 8.0, "온라인 접수도 가능"),
+    )
+    assert issue.kind is IssueKind.CONDITION_MISMATCH
+
+
+def test_an_uncertain_transcript_lowers_a_reversal_to_undetermined() -> None:
+    speech = [SpeechSegment(0.0, 6.0, "현장 접수가 가능합니다", -3.0, 0.0)]
+    shown = [SubtitleCue(0.0, 6.0, "현장 접수가 불가합니다")]
+    [issue] = check_subtitles(speech, shown, AnalysisConfig())
+    assert issue.kind is IssueKind.STT_UNCERTAIN and issue.verdict is Verdict.UNDETERMINED
+
+
+def _conditions(spoken: str, *shown: tuple[float, float, str], end: float = 6.0) -> list[Issue]:
+    return [i for i in _check_one(spoken, *shown, end=end)
+            if i.kind is IssueKind.CONDITION_MISMATCH]
+
+
+@pytest.mark.parametrize(
+    ("spoken", "shown"),
+    [
+        pytest.param(
+            "가능한 한 빨리 일정을 다시 알려 드리겠습니다",
+            "불가피하게 일정을 다시 알려 드리겠습니다", id="불가피",
+        ),
+        pytest.param(
+            "기준은 상향되고 신청이 하루 늘었습니다",
+            "기준이 상향되고 신청은 하루 늘었습니다", id="띄어쓰기를-넘는-낱말",
+        ),
+        pytest.param("현장 접수는 가능하지 않습니다", "현장 접수는 불가합니다", id="부정으로-의역"),
+        pytest.param("연회비는 부과되지 않습니다", "연회비는 면제됩니다", id="부정으로-의역-부과"),
+        pytest.param(
+            "만 19세 미만은 신청할 수 없습니다", "만 19세 이상만 신청할 수 있습니다",
+            id="부정으로-의역-미만",
+        ),
+        pytest.param(
+            "접수 방법은 이상과 같습니다", "접수 방법은 이하와 같습니다", id="이상과-같다"
+        ),
+    ],
+)
+def test_wording_that_is_not_a_reversal_is_left_alone(spoken: str, shown: str) -> None:
+    assert _conditions(spoken, (0.0, 6.0, shown)) == []
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        pytest.param(
+            "온라인 신청은 내일부터 가능합니다", "현장 신청은 내일부터 불가합니다", id="가능-불가"
+        ),
+        pytest.param("소득 기준 이하는 지원합니다", "소득 기준 초과는 지원합니다", id="이하-초과"),
+    ],
+)
+@pytest.mark.parametrize("shift", [1.3, -1.5], ids=["자막-늦음", "자막-이름"])
+def test_slightly_shifted_subtitles_are_not_compared_with_the_paired_sentence(
+    first: str, second: str, shift: float
+) -> None:
+    speech = [SpeechSegment(2.0, 4.5, first, -0.2, 0.0), SpeechSegment(4.5, 7.0, second, -0.2, 0.0)]
+    cues = [SubtitleCue(2.0 + shift, 4.5 + shift, first),
+            SubtitleCue(4.5 + shift, 7.0 + shift, second)]
+    found = check_subtitles(speech, cues, AnalysisConfig())
+    assert not [i for i in found if i.kind is IssueKind.CONDITION_MISMATCH]
+
+
+def test_a_reversal_next_to_a_wrong_value_is_not_lost() -> None:
+    [issue] = _check_one("3월 5일부터 신청 가능합니다", (0.0, 6.0, "3월 6일까지 신청 가능합니다"))
+    assert issue.kind is IssueKind.VALUE_MISMATCH
+    assert "부터" in issue.reason and "까지" in issue.reason and issue.evidence["condition"]
