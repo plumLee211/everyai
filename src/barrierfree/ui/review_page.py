@@ -30,6 +30,8 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
+from barrierfree.analysis.compare_rows import CompareData
+from barrierfree.analysis.timeline_tracks import build_tracks
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
     REVIEW_STATUS_LABELS,
@@ -52,6 +54,7 @@ from barrierfree.ui.compare_view import CompareView
 from barrierfree.ui.dialogs import Dialogs
 from barrierfree.ui.issue_model import ISSUE_ID_ROLE, IssueTableModel, format_time
 from barrierfree.ui.limits import LIMITS_TEXT, LIMITS_TITLE
+from barrierfree.ui.timeline import AnalysisTimeline
 
 _STATUS_TONES = {
     ReviewStatus.UNREVIEWED: "warn",
@@ -70,6 +73,7 @@ _UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'을 함�
 class PlayerLike(Protocol):
     playback_failed: pyqtSignal
     activity: pyqtSignal  # 재생/탐색 같은 조작이 있었다(검수 시간 측정용)
+    position_changed: pyqtSignal  # 재생 위치(초)
 
     def load(self, path: Path) -> None: ...
     def seek(self, seconds: float) -> None: ...
@@ -102,6 +106,7 @@ class ReviewPage(QWidget):
         self._video_path: Path | None = None
         self._selected: str | None = None
         self._loading = False
+        self._compare_data: CompareData | None = None
 
         # 상단 요약 (REV-01~07)
         self.video_name_label = QLabel("")
@@ -122,7 +127,9 @@ class ReviewPage(QWidget):
         self.player_error_label = QLabel("")
         self.player_error_label.setWordWrap(True)
 
-        # 문제 목록 (우)
+        self.timeline = AnalysisTimeline()
+
+        # 후보 목록 (우)
         self.group_filter = QComboBox()
         for group, label in GROUP_LABELS.items():
             self.group_filter.addItem(label, group)
@@ -192,6 +199,11 @@ class ReviewPage(QWidget):
             combo.currentIndexChanged.connect(self._apply_filter)
         self.player.playback_failed.connect(self._on_playback_failed)
         self.player.activity.connect(self.activity.emit)  # 플레이어 조작도 검수 활동이다
+        # 재생 위치의 변화는 조작이 아니므로 검수 활동으로 세지 않는다(재생 중 시간은 따로 센다)
+        self.player.position_changed.connect(self.timeline.set_position)
+        self.timeline.seek_requested.connect(self.player.seek)  # 이동만 하고 재생하지 않는다
+        self.timeline.issue_requested.connect(self._open_issue_from_timeline)
+        self.timeline.activity.connect(self.activity.emit)
         self._show_detail(None)
 
     def _build_layout(self) -> None:
@@ -225,6 +237,7 @@ class ReviewPage(QWidget):
         left_layout.setContentsMargins(0, 0, 0, 0)
         left_layout.addWidget(self.player, 1)
         left_layout.addWidget(self.player_error_label)
+        left_layout.addWidget(self.timeline)  # 오른쪽의 어느 탭에서도 보인다
 
         splitter = QSplitter()
         splitter.setChildrenCollapsible(False)
@@ -332,7 +345,26 @@ class ReviewPage(QWidget):
         self._show_detail(None)
         self._refresh_empty_label()
         self.tabs.setCurrentIndex(0)
-        self.compare_view.set_content(state.compare_data(), state.issues, state.notes())
+        self._compare_data = state.compare_data()
+        self.compare_view.set_content(self._compare_data, state.issues, state.notes())
+        self._refresh_timeline()
+        self.timeline.set_position(0.0)
+
+    def _refresh_timeline(self) -> None:
+        if self._state is None:
+            return
+        session = self._state.session
+        tracks = build_tracks(
+            self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source
+        )
+        self.timeline.set_content(tracks, session.video_duration_s)
+
+    def _open_issue_from_timeline(self, issue_id: str) -> None:
+        if self._state is None:
+            return
+        self._open_issue(issue_id)
+        # 이미 선택된 행은 선택 신호가 다시 나오지 않으므로 이동을 직접 한다
+        self.player.seek(self._state.get(issue_id).start_s)
 
     # ----- 실증 지표·안내 -----
 
@@ -422,6 +454,7 @@ class ReviewPage(QWidget):
 
     def _show_detail(self, issue: Issue | None) -> None:
         has = issue is not None
+        self.timeline.set_selected(issue.id if issue is not None else None)
         for button in (self.confirm_button, self.dismiss_button, self.reset_button):
             button.setEnabled(has)
         self.detail_hint_label.setText("" if has else NO_SELECTION)
@@ -461,6 +494,7 @@ class ReviewPage(QWidget):
             self._dialogs.warn("저장 실패", str(error))
             return
         self._refresh_summary()
+        self._refresh_timeline()  # 타임라인의 검수 상태 표시를 맞춘다
         self._refresh_empty_label()
         if self._model.row_of(issue_id) is None:  # 현재 필터에서 빠졌다
             self._selected = None

@@ -123,3 +123,11 @@ def test_current_seconds_reads_the_backend_position(qtbot: QtBot) -> None:
 def test_fake_backend_satisfies_the_protocol() -> None:
     backend: MediaBackend = FakeBackend()
     assert backend is not None
+
+
+def test_the_playback_position_is_passed_on_in_seconds(qtbot: QtBot) -> None:
+    panel, backend = make_panel(qtbot)
+    seen: list[float] = []
+    panel.position_changed.connect(seen.append)
+    backend.position_changed.emit(12_500)
+    assert seen == [12.5]
