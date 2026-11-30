@@ -282,7 +282,7 @@ def test_export_writes_the_analysis_state_next_to_the_results(
     assert second[1:4] == ["자막", "", ""]
     assert first[4].startswith("[미분석] ") or first[4].startswith("[")
     assert source_row[1] == "자막" and "자막 파일" in source_row[4]  # 무엇과 대조했는지
-    assert len(_rows(out)[0]) == 11  # 지적 CSV의 형식은 바꾸지 않는다
+    assert len(_rows(out)[0]) == 15  # 분석 상태는 지적 CSV에 섞지 않는다
 
 
 @pytest.mark.parametrize(

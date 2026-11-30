@@ -65,12 +65,12 @@ def test_rows_show_time_kind_reason_verdict_and_status(state: ReviewState, qtbot
     model = IssueTableModel(state)
     assert model.rowCount() == 2
     assert display(model, 0, 0) == "01:05"
-    assert display(model, 0, 1) == "음성·자막"
+    assert display(model, 0, 1) == "음성 → 자막"
     assert display(model, 0, 2) == "음성과 자막의 날짜가 다릅니다"
     assert display(model, 0, 3) == "문제 의심"
     assert display(model, 0, 4) == "미검토"
     assert display(model, 1, 0) == "1:02:05"  # 1시간 이상은 시:분:초
-    assert display(model, 1, 1) == "화면 문자"
+    assert display(model, 1, 1) == "화면 글자 → 음성"
 
 
 def test_full_reason_is_available_as_tooltip(state: ReviewState, qtbot: QtBot) -> None:

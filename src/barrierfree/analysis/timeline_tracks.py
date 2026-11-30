@@ -31,6 +31,7 @@ NO_RESULT = "인식 결과 없음"
 NO_AUDIO = "오디오 트랙 없음 · 분석하지 않음"
 NO_SUBTITLE_FILE = "자막 파일 미제공 · 비교한 자막 없음"
 NO_CANDIDATES = "검수 후보 0건"
+NO_GAP_RECORDED = "기록된 구간 없음 · 모두 점검했다는 뜻 아님"
 
 
 class TrackId(StrEnum):
@@ -150,9 +151,13 @@ def _candidate_track(issues: Sequence[Issue]) -> Track:
 
 def _gap_track(notes: Sequence[AnalysisNote]) -> Track:
     track = Track(TrackId.GAP, "미분석·의심")
+    untimed = 0
     for note in notes:
         category = NOTE_CATEGORY_LABELS.get(note.code)
-        if category is None or note.start_s is None or note.end_s is None:
+        if category is None:
+            continue
+        if note.start_s is None or note.end_s is None:
+            untimed += 1
             continue
         track.spans.append(Span(
             note.start_s,
@@ -163,6 +168,12 @@ def _gap_track(notes: Sequence[AnalysisNote]) -> Track:
         ))
     # 넓은 구간을 먼저 놓아 그 안의 좁은 구간이 가려지지 않게 한다
     track.spans.sort(key=lambda s: -(s.end_s - s.start_s))
+    if not track.spans:
+        track.status = (
+            f"구간을 특정할 수 없는 안내 {untimed}건 · 위 분석 안내 참고"
+            if untimed
+            else NO_GAP_RECORDED
+        )
     return track
 
 

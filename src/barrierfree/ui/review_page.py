@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
 )
 
 from barrierfree.analysis.compare_rows import CompareData
+from barrierfree.analysis.suggestions import is_uncertain
 from barrierfree.analysis.timeline_tracks import build_tracks
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
@@ -54,6 +55,7 @@ from barrierfree.ui.compare_view import CompareView
 from barrierfree.ui.dialogs import Dialogs
 from barrierfree.ui.issue_model import ISSUE_ID_ROLE, IssueTableModel, format_time
 from barrierfree.ui.limits import LIMITS_TEXT, LIMITS_TITLE
+from barrierfree.ui.suggestion_panel import SuggestionPanel
 from barrierfree.ui.timeline import AnalysisTimeline
 
 _STATUS_TONES = {
@@ -67,7 +69,6 @@ NO_CANDIDATES = (
     "검수 후보가 0건입니다. 문제가 없다는 뜻이 아닙니다. "
     "위의 분석 안내와 '대조 보기'를 확인하세요."
 )
-_UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'을 함께 알린다(D-07 미확정, 임시값)
 
 
 class PlayerLike(Protocol):
@@ -83,10 +84,7 @@ class PlayerLike(Protocol):
 
 def uncertainty_text(issue: Issue) -> str:
     """불확실하면 그 사실을 알린다. 신뢰도 수치는 오류 확률처럼 읽혀 화면에 보이지 않는다."""
-    uncertain = issue.verdict is Verdict.UNDETERMINED or (
-        issue.confidence is not None and issue.confidence < _UNCERTAIN_BELOW
-    )
-    return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if uncertain else ""
+    return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if is_uncertain(issue) else ""
 
 
 class ReviewPage(QWidget):
@@ -128,6 +126,7 @@ class ReviewPage(QWidget):
         self.player_error_label.setWordWrap(True)
 
         self.timeline = AnalysisTimeline()
+        self.suggestion_panel = SuggestionPanel()
 
         # 후보 목록 (우)
         self.group_filter = QComboBox()
@@ -204,6 +203,7 @@ class ReviewPage(QWidget):
         self.timeline.seek_requested.connect(self.player.seek)  # 이동만 하고 재생하지 않는다
         self.timeline.issue_requested.connect(self._open_issue_from_timeline)
         self.timeline.activity.connect(self.activity.emit)
+        self.suggestion_panel.activity.connect(self.activity.emit)
         self._show_detail(None)
 
     def _build_layout(self) -> None:
@@ -280,6 +280,7 @@ class ReviewPage(QWidget):
             box_layout.addWidget(body)
             box_layout.addStretch(1)
             compare.addWidget(box, 1)
+        compare.addWidget(self.suggestion_panel, 2)
         detail_layout.addLayout(compare)
         meta = QHBoxLayout()
         meta.addWidget(self.verdict_label)
@@ -309,12 +310,18 @@ class ReviewPage(QWidget):
     def pause_playback(self) -> None:
         """검수 화면을 떠날 때 재생을 멈춘다."""
         self.player.pause()
+        self.flush_edits()
+
+    def flush_edits(self) -> None:
+        """고치던 제안 문구를 저장한다."""
+        self.suggestion_panel.flush()
 
     def is_playing(self) -> bool:
         """영상을 재생 중인가. 보고 있는 시간도 검수 시간으로 세기 위해 쓴다."""
         return self.player.is_playing()
 
     def load(self, state: ReviewState, video_path: Path | None) -> None:
+        self.flush_edits()  # 앞 분석의 문구는 앞 분석에 저장한다
         self._loading = True
         self._state = state
         self._video_path = video_path
@@ -455,6 +462,7 @@ class ReviewPage(QWidget):
     def _show_detail(self, issue: Issue | None) -> None:
         has = issue is not None
         self.timeline.set_selected(issue.id if issue is not None else None)
+        self._show_suggestion(issue)
         for button in (self.confirm_button, self.dismiss_button, self.reset_button):
             button.setEnabled(has)
         self.detail_hint_label.setText("" if has else NO_SELECTION)
@@ -480,6 +488,19 @@ class ReviewPage(QWidget):
         self.confidence_label.setHidden(not uncertainty)
         self.status_label.setText(f"검수 상태: {REVIEW_STATUS_LABELS[issue.review_status]}")
         theme.set_tone(self.status_label, _STATUS_TONES[issue.review_status])
+
+    def _show_suggestion(self, issue: Issue | None) -> None:
+        self.flush_edits()  # 저장한 뒤에 읽어야 방금 고친 문구가 다시 보인다
+        if issue is None or self._state is None:
+            self.suggestion_panel.show_suggestion(None)
+            return
+        self.suggestion_panel.show_suggestion(
+            self._state.suggestion(issue.id),
+            issue_id=issue.id,
+            edited=self._state.suggestion_edit(issue.id),
+            save=self._state.save_suggestion_text,
+            error=self._state.suggestion_error_for(issue.id),
+        )
 
     # ----- 검수 -----
 
@@ -528,6 +549,7 @@ class ReviewPage(QWidget):
         if self._state is None:
             return
         self.activity.emit()
+        self.flush_edits()
         try:
             name = self._state.suggested_csv_name()
             path = self._dialogs.ask_save_csv(name)

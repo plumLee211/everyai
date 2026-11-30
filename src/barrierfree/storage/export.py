@@ -14,8 +14,10 @@ from __future__ import annotations
 import csv
 import os
 import tempfile
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+from barrierfree.analysis.suggestions import direction_label, suggest
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
     NOTE_CATEGORY_LABELS,
@@ -24,6 +26,9 @@ from barrierfree.models import (
     VERDICT_LABELS,
     ZERO_CANDIDATES_NOTICE,
     AnalysisNote,
+    Issue,
+    ReviewStatus,
+    SpeechSegment,
     SubtitleSource,
 )
 from barrierfree.storage.repository import Repository
@@ -40,6 +45,11 @@ COLUMNS = [
     "비교 대상 내용",
     "신뢰도",
     "검수 상태",
+    # 새 열은 뒤에 붙여, 앞 열의 위치에 기대는 사용을 깨지 않는다
+    "점검 방향",
+    "제안 종류",
+    "제안 문구",
+    "제안 수정 여부",
 ]
 
 NOTE_COLUMNS = ["영상 파일명", "대상", "시작 시간", "종료 시간", "내용"]
@@ -124,7 +134,34 @@ def export_notes_csv(repo: Repository, session_id: str, results_path: str | Path
     return target
 
 
-def export_csv(repo: Repository, session_id: str, out_path: str | Path) -> Path:
+def _suggestion_cells(
+    issue: Issue,
+    source: SubtitleSource,
+    edits: Mapping[str, str],
+    speech: Sequence[SpeechSegment] | None,
+) -> list[str]:
+    """[점검 방향, 제안 종류, 제안 문구, 수정 여부]. 기각한 후보에는 자동 제안을 싣지 않는다."""
+    direction = direction_label(issue)
+    edited = edits.get(issue.id)
+    if issue.review_status is ReviewStatus.DISMISSED and edited is None:
+        return [direction, "", "", ""]
+    suggestion = suggest(issue, source, speech)
+    if edited is not None:
+        state = "사용자 수정" if edited.strip() else "사용자가 비움"
+        return [direction, suggestion.kind.value, _safe(edited), state]
+    if suggestion.candidate is None:
+        return [direction, suggestion.kind.value, "", ""]
+    return [direction, suggestion.kind.value, _safe(suggestion.candidate), "자동 후보(미수정)"]
+
+
+def export_csv(
+    repo: Repository,
+    session_id: str,
+    out_path: str | Path,
+    *,
+    edits: Mapping[str, str] | None = None,
+    speech: Sequence[SpeechSegment] | None = None,
+) -> Path:
     session = repo.get_session(session_id)
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -145,6 +182,7 @@ def export_csv(repo: Repository, session_id: str, out_path: str | Path) -> Path:
                     _safe(issue.comparison_text),
                     "" if issue.confidence is None else f"{issue.confidence:.2f}",
                     _safe(REVIEW_STATUS_LABELS[issue.review_status]),
+                    *_suggestion_cells(issue, session.subtitle_source, edits or {}, speech),
                 ]
             )
     return out

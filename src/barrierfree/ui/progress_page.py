@@ -179,6 +179,10 @@ class ProgressPage(QWidget):
     def stage_state(self, stage: Stage) -> str:
         return _STATE_WORDS[self._states[stage]]
 
+    def stage_note(self, stage: Stage) -> str:
+        """단계 행에 적힌 설명."""
+        return self._notes.get(stage, "")
+
     def stage_rows(self) -> list[tuple[Stage, str]]:
         return [(s, self._row_text(s)) for s in self._stages]
 
@@ -221,6 +225,7 @@ class ProgressPage(QWidget):
                 percent = round(min(1.0, max(0.0, event.fraction)) * 100)
                 self.progress_bar.setValue(percent)
                 self.percent_label.setText(f"현재 단계 {percent}% ·")
+        if event.message:  # 끝난 단계에는 '…하는 중'이 아니라 결과나 건너뛴 이유를 남긴다
             self._notes[event.stage] = event.message
         self._render()
 

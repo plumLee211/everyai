@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from PyQt6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
@@ -81,6 +82,20 @@ def test_a_skipped_stage_stays_skipped_when_a_later_stage_fails(qtbot: QtBot) ->
     page.show_error(PipelineError("ERR-07", "실패", stage=Stage.OCR))
     assert page.stage_state(Stage.STT) == "건너뜀"
     assert page.stage_state(Stage.OCR) == "실패"
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [("SKIPPED", "오디오 트랙이 없어 인식하지 않았습니다."),
+     ("DONE", "음성 인식을 실행했지만 결과가 없습니다.")],
+)
+def test_the_stage_row_keeps_the_final_message_not_the_running_one(
+    qtbot: QtBot, state: str, message: str
+) -> None:
+    page = make_page(qtbot)
+    page.on_event(event(Stage.STT, "RUNNING", None, "음성을 인식하는 중입니다."))
+    page.on_event(event(Stage.STT, state, None, message))
+    assert page.stage_note(Stage.STT) == message
 
 
 def test_measurable_progress_shows_a_real_percentage(qtbot: QtBot) -> None:

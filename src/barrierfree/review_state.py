@@ -14,6 +14,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from barrierfree.analysis.compare_rows import CompareData
+from barrierfree.analysis.suggestions import Suggestion, suggest
 from barrierfree.models import (
     NOTE_CATEGORY_LABELS,
     NOTE_SOURCE_LABELS,
@@ -24,6 +25,7 @@ from barrierfree.models import (
     NoteCode,
     ReviewStatus,
     SessionStatus,
+    SpeechSegment,
     SubtitleSource,
     Verdict,
 )
@@ -31,6 +33,13 @@ from barrierfree.storage.compare_data import load_compare_data
 from barrierfree.storage.export import export_csv, export_notes_csv, notes_csv_path
 from barrierfree.storage.metrics_export import export_metrics_csv
 from barrierfree.storage.repository import Repository, SessionRecord
+from barrierfree.storage.suggestion_store import (
+    MAX_TEXT_CHARS,
+    SuggestionFileError,
+    load_edits,
+    save_edit,
+    suggestions_path,
+)
 
 
 class SaveError(Exception):
@@ -59,8 +68,8 @@ GROUP_BY_SOURCE: dict[IssueSource, KindGroup] = {
 
 GROUP_LABELS: dict[KindGroup, str] = {
     KindGroup.ALL: "전체",
-    KindGroup.SPEECH_SUBTITLE: "음성·자막",
-    KindGroup.SCREEN_TEXT: "화면 문자",
+    KindGroup.SPEECH_SUBTITLE: "음성 → 자막",
+    KindGroup.SCREEN_TEXT: "화면 글자 → 음성",
     KindGroup.SCREEN_DEPENDENT: "화면 의존 표현",
 }
 
@@ -146,6 +155,12 @@ class ReviewState:
         self.session_id = session_id
         self._data_dir = data_dir
         self._extra = list(extra_notices or [])
+        # 고친 제안 문구. 저장에 실패해도 이 화면과 내보내기에는 남도록 메모리에도 둔다.
+        self._edits: dict[str, str] | None = None
+        self._edits_error = ""
+        self._unsaved: dict[str, str] = {}  # 저장에 실패한 후보와 그 이유
+        self._speech: list[SpeechSegment] | None = None
+        self._speech_loaded = False
         self._issues = sorted(
             repo.list_issues(session_id), key=lambda i: (i.start_s, i.end_s, i.id)
         )
@@ -202,6 +217,65 @@ class ReviewState:
         if self._data_dir is None:
             return None
         return load_compare_data(self._data_dir, self.session_id)
+
+    # ----- 수정 방향 제안 -----
+
+    def _heard(self) -> list[SpeechSegment] | None:
+        if not self._speech_loaded:
+            data = self.compare_data()
+            self._speech = None if data is None else data.speech
+            self._speech_loaded = True
+        return self._speech
+
+    def _loaded_edits(self) -> dict[str, str]:
+        if self._edits is None:
+            self._edits = {}
+            if self._data_dir is not None:
+                try:
+                    self._edits = load_edits(self._data_dir, self.session_id)
+                except SuggestionFileError as exc:
+                    self._edits_error = str(exc)
+        return self._edits
+
+    def suggestion(self, issue_id: str) -> Suggestion:
+        return suggest(self.get(issue_id), self.session.subtitle_source, self._heard())
+
+    def suggestion_edit(self, issue_id: str) -> str | None:
+        """사용자가 고친 문구. 고치지 않았으면 None."""
+        return self._loaded_edits().get(issue_id)
+
+    @property
+    def suggestion_error(self) -> str:
+        """저장해 둔 문구를 읽지 못한 이유. 문제가 없으면 빈 글."""
+        self._loaded_edits()
+        return self._edits_error
+
+    def suggestion_error_for(self, issue_id: str) -> str:
+        """이 후보에서 알려야 할 문구 저장·읽기의 문제."""
+        return self._unsaved.get(issue_id) or self.suggestion_error
+
+    def save_suggestion_text(self, issue_id: str, text: str | None) -> None:
+        """고친 문구를 저장한다. `None`이면 자동 후보로 되돌린다. 실패하면 SaveError."""
+        self.get(issue_id)
+        edits = self._loaded_edits()
+        if text is None:
+            edits.pop(issue_id, None)
+        else:
+            text = text[:MAX_TEXT_CHARS]  # 화면·CSV와 다시 연 뒤의 값이 같게 한다
+            edits[issue_id] = text
+        try:
+            if self._data_dir is None:
+                raise SaveError(
+                    "저장할 위치가 없어 이 화면에서만 유지합니다. 필요하면 복사해 두세요."
+                )
+            try:
+                save_edit(self._data_dir, self.session_id, issue_id, text)
+            except SuggestionFileError as exc:
+                raise SaveError(f"{exc} 입력한 문구는 복사해 두세요.") from exc
+        except SaveError as error:
+            self._unsaved[issue_id] = str(error)
+            raise
+        self._unsaved.pop(issue_id, None)
 
     # ----- 검수 -----
 
@@ -266,8 +340,19 @@ class ReviewState:
         return f"{Path(video_name).stem}_검수결과.csv"
 
     def export_csv(self, path: str | Path) -> Path:
+        if self.suggestion_error:
+            # 고친 문구를 빼고 내보내면서 알리지 않는 일이 없게 한다
+            assert self._data_dir is not None  # 읽기 오류는 저장 위치가 있을 때만 생긴다
+            path = suggestions_path(self._data_dir, self.session_id)
+            raise ExportError(
+                f"{self.suggestion_error} 고친 문구가 빠질 수 있어 내보내지 않았습니다. "
+                f"아래 파일을 다른 곳으로 옮긴 뒤 분석을 다시 열면 내보낼 수 있습니다.\n{path}"
+            )
         try:
-            return export_csv(self._repo, self.session_id, path)
+            return export_csv(
+                self._repo, self.session_id, path,
+                edits=self._loaded_edits(), speech=self._heard(),
+            )
         except (OSError, sqlite3.Error) as exc:
             raise ExportError(_EXPORT_FAILED) from exc
 

@@ -9,6 +9,7 @@ from typing import Any
 
 import pytest
 from PyQt6.QtGui import QCloseEvent
+from PyQt6.QtWidgets import QApplication
 from pytestqt.qtbot import QtBot
 
 from barrierfree.analysis.subtitle_region import RegionEstimate, region_rect
@@ -693,6 +694,9 @@ def test_closing_during_analysis_cancels_it_when_confirmed(
     event = QCloseEvent()
     env.window.closeEvent(event)
     assert event.isAccepted()
+    # 작업 스레드가 보낸 진행 이벤트가 큐에 남는다. 실제 앱처럼 창이 살아 있을 때 처리해야, 창이
+    # 해제된 뒤 지워진 화면에 전달되지 않는다.
+    QApplication.processEvents()
 
 
 def test_closing_when_idle_needs_no_confirmation(
