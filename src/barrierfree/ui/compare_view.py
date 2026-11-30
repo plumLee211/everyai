@@ -1,6 +1,6 @@
 """대조 보기: 음성 구간마다 같은 시간의 화면 글자와 자막을 위아래로 보여 준다.
 
-일치나 정상을 판단하지 않으므로 그런 표시를 두지 않는다. 지적이 있는 행에만 개수를 표시한다.
+일치나 정상을 판단하지 않으므로 그런 표시를 두지 않는다. 검수 후보가 있는 행에만 개수를 표시한다.
 접어 둔 글자도 개수는 항상 보인다. 영상에서 읽은 글자는 HTML로 해석되지 않게 escape한다.
 """
 
@@ -63,7 +63,7 @@ def _row_html(
     if suspected:
         head.append("<b>음성 누락 의심</b>")
     if issue_count:
-        head.append(f'<a href="issue:{index}">지적 {issue_count}</a>')
+        head.append(f'<a href="issue:{index}">검수 후보 {issue_count}</a>')
     carried = _carried(row)
     screen = (
         _lines(row.screen)

@@ -225,13 +225,13 @@ def test_selection_dropped_when_filter_excludes_it(repo: Repository) -> None:
 
 def test_zero_issues_does_not_claim_accessibility_compliance(repo: Repository) -> None:
     notices = new_state(repo, []).notices()
-    assert any("탐지된 문제가 없습니다" in n for n in notices)
-    assert any("충족" in n and "의미하지 않" in n for n in notices)
+    assert any("검수 후보가 0건" in n for n in notices)
+    assert any("충족" in n and "뜻이 아닙니다" in n for n in notices)
 
 
 def test_no_subtitle_video_is_a_session_level_notice(repo: Repository) -> None:
     notices = new_state(repo, [], source=SubtitleSource.NONE).notices()
-    assert any("자막이 없는 영상" in n for n in notices)
+    assert any("음성↔자막 점검을 하지 않" in n for n in notices)
 
 
 def test_ocr_subtitle_session_says_results_are_ocr_based(repo: Repository) -> None:

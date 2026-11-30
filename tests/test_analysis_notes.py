@@ -250,7 +250,7 @@ def test_no_issues_is_not_shown_as_clean_when_something_was_not_checked(
     repo.complete_session(session_id, [], NOTES)
     text = " ".join(ReviewState(repo, session_id).notices())
     assert "점검하지 못한 구간" in text
-    assert "탐지된 문제가 없습니다" in text and "의미하지 않" in text
+    assert "검수 후보가 0건" in text and "뜻이 아닙니다" in text
 
 
 def test_no_unchecked_wording_when_there_is_no_unchecked_interval(repo: Repository) -> None:
@@ -276,25 +276,54 @@ def test_export_writes_the_analysis_state_next_to_the_results(
     assert not notes_csv_path(out).exists()  # 지적 CSV 저장은 다른 파일을 건드리지 않는다
     companion = export_notes_csv(repo, session_id, out)
     assert companion == notes_csv_path(out) and companion.name == "결과_분석상태.csv"
-    header, first, second = _rows(companion)
+    header, first, second, source_row = _rows(companion)
     assert header == ["영상 파일명", "대상", "시작 시간", "종료 시간", "내용"]
     assert first[1:4] == ["음성 인식", "00:00:00.000", "00:00:12.500"]
     assert second[1:4] == ["자막", "", ""]
+    assert first[4].startswith("[미분석] ") or first[4].startswith("[")
+    assert source_row[1] == "자막" and "자막 파일" in source_row[4]  # 무엇과 대조했는지
     assert len(_rows(out)[0]) == 11  # 지적 CSV의 형식은 바꾸지 않는다
+
+
+@pytest.mark.parametrize(
+    ("code", "label"),
+    [
+        (NoteCode.NO_AUDIO, "미분석"),
+        (NoteCode.SUBTITLE_NONE, "미분석"),
+        (NoteCode.EMPTY_TRANSCRIPT, "인식 결과 없음"),
+        (NoteCode.NO_SCREEN_TEXT, "인식 결과 없음"),
+        (NoteCode.SPEECH_CHECK_FAILED, "확인 실패"),
+        (NoteCode.SUBTITLE_PARTIAL, "확인 실패"),
+        (NoteCode.COMPARE_DATA_FAILED, "확인 실패"),
+        (NoteCode.SPEECH_MAYBE_MISSED, "누락 의심"),
+    ],
+)
+def test_each_state_says_which_kind_of_gap_it_is(
+    repo: Repository, tmp_path: Path, code: NoteCode, label: str
+) -> None:
+    session_id = _session(repo)
+    note = AnalysisNote(code, NoteSource.STT, "설명", 1.0, 2.0)
+    repo.complete_session(session_id, [_issue()], [note])
+    shown = ReviewState(repo, session_id).notices()
+    assert any(f"· {label} 00:01~00:02] 설명" in n for n in shown)
+    rows = _rows(export_notes_csv(repo, session_id, tmp_path / "x.csv"))
+    assert rows[1][4] == f"[{label}] 설명"
 
 
 def test_export_without_notes_says_none_were_recorded(repo: Repository, tmp_path: Path) -> None:
     session_id = _session(repo)
     repo.complete_session(session_id, [])
     rows = _rows(export_notes_csv(repo, session_id, tmp_path / "x.csv"))
-    assert len(rows) == 2 and "기록된 안내가 없습니다" in rows[1][4]
+    assert "기록된 안내가 없습니다" in rows[1][4]
+    # 지적 CSV에는 머리글만 남으므로, 0건의 뜻을 함께 저장하는 파일에 적는다
+    assert rows[-1][1] == "검수 결과" and "뜻이 아니" in rows[-1][4]
 
 
 def test_an_earlier_state_file_of_ours_is_replaced(repo: Repository, tmp_path: Path) -> None:
     session_id = _session(repo)
     repo.complete_session(session_id, [], NOTES)
     export_notes_csv(repo, session_id, tmp_path / "x.csv")
-    assert len(_rows(export_notes_csv(repo, session_id, tmp_path / "x.csv"))) == 3
+    assert len(_rows(export_notes_csv(repo, session_id, tmp_path / "x.csv"))) == 5
 
 
 def test_a_users_own_file_with_that_name_is_not_overwritten(

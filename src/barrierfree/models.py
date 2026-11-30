@@ -90,6 +90,23 @@ class NoteCode(StrEnum):
     SUBTITLE_NONE = "SUBTITLE_NONE"  # 비교할 자막이 없어 음성↔자막 점검을 하지 않음
 
 
+# 상태의 종류. '하지 않은 것', '했지만 결과가 없는 것', '확인에 실패한 것', '의심'은 서로 다르다.
+NOTE_CATEGORY_LABELS: dict[NoteCode, str] = {
+    NoteCode.NO_AUDIO: "미분석",
+    NoteCode.SUBTITLE_NONE: "미분석",
+    NoteCode.EMPTY_TRANSCRIPT: "인식 결과 없음",
+    NoteCode.NO_SCREEN_TEXT: "인식 결과 없음",
+    NoteCode.SPEECH_CHECK_FAILED: "확인 실패",
+    NoteCode.SUBTITLE_PARTIAL: "확인 실패",
+    NoteCode.COMPARE_DATA_FAILED: "확인 실패",
+    NoteCode.SPEECH_MAYBE_MISSED: "누락 의심",
+}
+
+ZERO_CANDIDATES_NOTICE = (
+    "검수 후보가 0건입니다. 문제가 없다는 뜻이 아니며, "
+    "접근성 기준을 충족했다는 뜻이 아닙니다."
+)
+
 NOTE_SOURCE_LABELS: dict[NoteSource, str] = {
     NoteSource.MEDIA: "영상 파일",
     NoteSource.STT: "음성 인식",

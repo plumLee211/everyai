@@ -75,9 +75,11 @@ class ProgressPage(QWidget):
         self._notes: dict[Stage, str] = {}
         self._cancel_sent = False
 
-        self.title_label = theme.role(QLabel("영상 접근성을 분석하고 있습니다"), "title")
+        self.title_label = theme.role(
+            QLabel("영상의 음성·화면 글자·자막을 대조하고 있습니다"), "title"
+        )
         self.intro_label = theme.role(
-            QLabel("분석이 끝나면 검수 화면에서 탐지 결과를 확인할 수 있습니다."), "muted"
+            QLabel("분석이 끝나면 검수 화면에서 검수 후보를 확인할 수 있습니다."), "muted"
         )
         self.video_label = theme.role(QLabel(""), "caption")
         self.status_label = QLabel("")

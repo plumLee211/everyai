@@ -56,7 +56,7 @@ def test_initially_start_is_disabled_and_the_hint_asks_for_a_video(qtbot: QtBot)
 def test_no_subtitle_notice_explains_automatic_extraction(qtbot: QtBot) -> None:
     page = make_page(qtbot)  # 변수에 담아야 위젯이 해제되지 않는다
     text = page.notice_label.text()
-    assert "자막 파일이 없습니다" in text and "자동 추출" in text
+    assert "자막 파일이 없습니다" in text and "OCR로 추출" in text
 
 
 # ---------- 영상 ----------
@@ -128,7 +128,7 @@ def test_valid_subtitle_switches_the_notice_and_shows_the_file(qtbot: QtBot) -> 
     page.set_video(Path("/v/a.mp4"))
     page.set_subtitle(Path("/v/자막.srt"))
     assert "자막.srt" in page.subtitle_info_label.text()
-    assert "등록한 자막 파일을 기준으로" in page.notice_label.text()
+    assert "등록한 자막 파일" in page.notice_label.text()
     assert page.subtitle_path == Path("/v/자막.srt")
     assert page.start_button.isEnabled()
 

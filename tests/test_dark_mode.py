@@ -81,7 +81,7 @@ def test_both_tab_labels_are_readable(dark_app: QApplication, qtbot: QtBot, curr
     # 색은 그대로 두고 크기만 키워서 잰다.
     dark_app.setStyleSheet(dark_app.styleSheet() + "QTabBar::tab { font-size: 48px; }")
     tabs = QTabWidget()
-    for name in ("문제 목록", "대조 보기"):
+    for name in ("후보 목록", "대조 보기"):
         tabs.addTab(QWidget(), name)
     qtbot.addWidget(tabs)
     tabs.setCurrentIndex(current)

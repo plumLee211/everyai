@@ -93,7 +93,7 @@ def test_verdict_breakdown_uses_soft_wording(env: Env) -> None:
 
 
 def test_empty_state_before_any_selection(env: Env) -> None:
-    assert "문제를 선택" in env.page.detail_hint_label.text()
+    assert "후보를 선택" in env.page.detail_hint_label.text()
     for button in (env.page.confirm_button, env.page.dismiss_button, env.page.reset_button):
         assert not button.isEnabled()
 
@@ -126,32 +126,34 @@ def test_screen_issue_labels_the_comparison_as_screen_text(env: Env) -> None:
 
 
 @pytest.mark.parametrize(
-    ("confidence", "verdict", "must_have", "must_not_have"),
+    ("confidence", "verdict", "uncertain"),
     [
-        (0.92, Verdict.ERROR, ["참고값", "92%"], ["불확실"]),
-        (0.30, Verdict.ERROR, ["참고값", "30%", "불확실"], []),
-        (None, Verdict.ERROR, ["참고값", "—"], ["불확실"]),
-        (0.95, Verdict.UNDETERMINED, ["불확실"], []),
+        (0.92, Verdict.ERROR, False),
+        (0.30, Verdict.ERROR, True),
+        (None, Verdict.ERROR, False),
+        (0.95, Verdict.UNDETERMINED, True),
     ],
 )
-def test_confidence_is_a_reference_value_and_flags_uncertainty(
+def test_the_detail_shows_uncertainty_in_words_and_no_percentage(
     qtbot: QtBot,
     repo: Repository,
     confidence: float | None,
     verdict: Verdict,
-    must_have: list[str],
-    must_not_have: list[str],
+    uncertain: bool,
 ) -> None:
     e = Env(qtbot, repo, [issue(5, confidence=confidence, verdict=verdict)])
     e.select(0)
     text = e.page.confidence_label.text()
-    assert all(word in text for word in must_have)
-    assert not any(word in text for word in must_not_have)
+    assert "%" not in text and "신뢰도" not in text
+    assert ("원본 영상을 확인" in text) is uncertain
+    assert e.page.confidence_label.isHidden() is not uncertain
 
 
-def test_confidence_text_never_presents_itself_as_error_probability(env: Env) -> None:
+def test_findings_are_called_candidates_until_a_person_confirms_them(env: Env) -> None:
+    assert "검수 후보" in env.page.total_label.text()
+    assert "확정한 문제 0" in env.page.confirmed_label.text()
     env.select(0)
-    assert "오류 확률이 아닙니다" in env.page.confidence_label.text()
+    assert env.page.verdict_label.text().startswith("자동 판정")
 
 
 # ---------- 검수 ----------
@@ -225,7 +227,7 @@ def test_filter_that_excludes_the_selection_clears_the_detail(env: Env) -> None:
     env.select(0)
     env.page.group_filter.setCurrentIndex(env.page.group_filter.findData(KindGroup.SCREEN_TEXT))
     assert env.page.selected_issue_id is None
-    assert "문제를 선택" in env.page.detail_hint_label.text()
+    assert "후보를 선택" in env.page.detail_hint_label.text()
     assert not env.page.confirm_button.isEnabled()
 
 
@@ -259,14 +261,15 @@ def test_zero_issues_is_handled_and_does_not_claim_compliance(
     e = Env(qtbot, repo, [])
     assert e.page.table_view.model().rowCount() == 0
     text = e.page.notices_label.text()
-    assert "탐지된 문제가 없습니다" in text and "의미하지 않" in text
+    assert "검수 후보가 0건" in text and "뜻이 아닙니다" in text
+    assert "문제가 없다는 뜻이 아닙니다" in e.page.empty_label.text()  # 빈 목록 자리에도 알린다
     assert e.page.export_button.isEnabled()  # 0건도 내보내기는 허용한다
 
 
 def test_no_subtitle_video_shows_a_session_level_notice(qtbot: QtBot, repo: Repository) -> None:
     e = Env(qtbot, repo, [issue(5, source=IssueSource.M2, kind=IssueKind.SCREEN_ONLY_INFO)],
             source=SubtitleSource.NONE)
-    assert "자막이 없는 영상" in e.page.notices_label.text()
+    assert "음성↔자막 점검을 하지 않" in e.page.notices_label.text()
 
 
 def test_pipeline_notices_are_displayed(qtbot: QtBot, repo: Repository) -> None:

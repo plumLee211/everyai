@@ -18,9 +18,13 @@ from pathlib import Path
 
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
+    NOTE_CATEGORY_LABELS,
     NOTE_SOURCE_LABELS,
     REVIEW_STATUS_LABELS,
     VERDICT_LABELS,
+    ZERO_CANDIDATES_NOTICE,
+    AnalysisNote,
+    SubtitleSource,
 )
 from barrierfree.storage.repository import Repository
 
@@ -40,6 +44,11 @@ COLUMNS = [
 
 NOTE_COLUMNS = ["영상 파일명", "대상", "시작 시간", "종료 시간", "내용"]
 _NO_NOTES = "기록된 안내가 없습니다. 상태를 기록하지 않던 이전 버전의 분석일 수도 있습니다."
+_SOURCE_NOTES = {
+    SubtitleSource.FILE: "등록한 자막 파일과 대조했습니다.",
+    SubtitleSource.OCR: "자막 파일 없이, 영상 하단에서 OCR로 추출한 자막과 대조했습니다.",
+    SubtitleSource.NONE: "비교한 자막이 없어 음성↔자막 점검을 하지 않았습니다.",
+}
 
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
@@ -70,21 +79,31 @@ def _is_state_file(path: Path) -> bool:
         return False
 
 
+def _state_message(note: AnalysisNote) -> str:
+    category = NOTE_CATEGORY_LABELS.get(note.code)
+    return _safe(f"[{category}] {note.message}" if category else note.message)
+
+
 def _state_rows(repo: Repository, session_id: str) -> list[list[str]]:
-    video = _safe(repo.get_session(session_id).video_name)
+    """저장한 안내와, 화면에만 보이면 파일에서는 사라지는 사실(자막 출처, 0건의 뜻)."""
+    session = repo.get_session(session_id)
+    video = _safe(session.video_name)
     notes = repo.list_notes(session_id)
-    if not notes:
-        return [[video, "", "", "", _NO_NOTES]]
-    return [
+    rows = [
         [
             video,
             NOTE_SOURCE_LABELS[note.source],
             "" if note.start_s is None else format_time(note.start_s),
             "" if note.end_s is None else format_time(note.end_s),
-            _safe(note.message),
+            _state_message(note),
         ]
         for note in notes
-    ]
+    ] or [[video, "", "", "", _NO_NOTES]]
+    if session.subtitle_source in _SOURCE_NOTES:
+        rows.append([video, "자막", "", "", _SOURCE_NOTES[session.subtitle_source]])
+    if not repo.list_issues(session_id):
+        rows.append([video, "검수 결과", "", "", ZERO_CANDIDATES_NOTICE])
+    return rows
 
 
 def export_notes_csv(repo: Repository, session_id: str, results_path: str | Path) -> Path:

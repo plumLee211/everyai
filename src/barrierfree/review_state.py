@@ -15,7 +15,9 @@ from pathlib import Path
 
 from barrierfree.analysis.compare_rows import CompareData
 from barrierfree.models import (
+    NOTE_CATEGORY_LABELS,
     NOTE_SOURCE_LABELS,
+    ZERO_CANDIDATES_NOTICE,
     AnalysisNote,
     Issue,
     IssueSource,
@@ -87,9 +89,10 @@ def matches(issue: Issue, flt: IssueFilter) -> bool:
     )
 
 
-_UNCHECKED = "점검하지 못한 구간이 있습니다. 지적이 없다고 해서 확인된 것은 아닙니다."
+_UNCHECKED = "점검하지 못한 구간이 있습니다. 검수 후보가 없다고 해서 확인된 것은 아닙니다."
 _MAYBE_UNCHECKED = (
-    "음성을 인식하지 못했을 수 있는 구간이 있습니다. 지적이 없다고 해서 확인된 것은 아닙니다."
+    "음성을 인식하지 못했을 수 있는 구간이 있습니다. "
+    "검수 후보가 없다고 해서 확인된 것은 아닙니다."
 )
 
 
@@ -112,15 +115,22 @@ def _note_lines(notes: list[AnalysisNote]) -> list[str]:
             lines.append(_note_line(note))
         elif note is suspected[0]:
             ranges = ", ".join(_range(n) for n in suspected)
-            lines.append(f"[음성 인식 누락 의심 {ranges}] {note.message}")
+            lines.append(f"[{_note_tag(note)} {ranges}] {note.message}")
     return lines
 
 
-def _note_line(note: AnalysisNote) -> str:
-    if note.start_s is None or note.end_s is None:
-        return note.message
+def _note_tag(note: AnalysisNote) -> str:
     source = NOTE_SOURCE_LABELS[note.source]
-    return f"[{source} 미점검 {_range(note)}] {note.message}"
+    category = NOTE_CATEGORY_LABELS.get(note.code)
+    return f"{source} · {category}" if category else source
+
+
+def _note_line(note: AnalysisNote) -> str:
+    if note.code not in NOTE_CATEGORY_LABELS:  # 방식을 알리는 안내(예: OCR 자막 사용)
+        return note.message
+    if note.start_s is None or note.end_s is None:
+        return f"[{_note_tag(note)}] {note.message}"
+    return f"[{_note_tag(note)} {_range(note)}] {note.message}"
 
 
 class ReviewState:
@@ -228,10 +238,9 @@ class ReviewState:
         if (
             source is SubtitleSource.NONE
             and NoteCode.SUBTITLE_NONE not in codes
-            and "자막이 없는" not in joined
         ):
             notices.append(
-                "자막이 없는 영상입니다. 음성별 자막 누락은 개별 문제로 표시하지 않습니다."
+                "비교한 자막이 없어 음성↔자막 점검을 하지 않은 분석입니다."
             )
         elif (
             source is SubtitleSource.OCR
@@ -243,9 +252,7 @@ class ReviewState:
                 "음성·자막 항목은 모두 '검수 필요'로 표시됩니다."
             )
         if not self._issues:
-            notices.append(
-                "탐지된 문제가 없습니다. 이 결과가 접근성 기준을 모두 충족했음을 의미하지 않습니다."
-            )
+            notices.append(ZERO_CANDIDATES_NOTICE)
         return notices
 
     # ----- 내보내기 -----

@@ -58,7 +58,7 @@ def test_header_labels(state: ReviewState, qtbot: QtBot) -> None:
         str(model.headerData(c, Qt.Orientation.Horizontal, Qt.ItemDataRole.DisplayRole))
         for c in range(model.columnCount())
     ]
-    assert labels == list(COLUMNS) == ["시간", "유형", "내용", "AI 판정", "상태"]
+    assert labels == list(COLUMNS) == ["시간", "유형", "내용", "자동 판정", "상태"]
 
 
 def test_rows_show_time_kind_reason_verdict_and_status(state: ReviewState, qtbot: QtBot) -> None:
