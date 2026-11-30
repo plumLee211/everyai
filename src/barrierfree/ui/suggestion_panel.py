@@ -16,7 +16,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -27,9 +26,7 @@ from barrierfree.ui import theme
 
 TITLE = "수정 방향 제안"
 _SAVE_DELAY_MS = 600
-_EDIT_HEIGHT = 44
-_BODY_MIN_HEIGHT = 64
-_BODY_MAX_HEIGHT = 120
+_EDIT_HEIGHT = 56
 
 SaveText = Callable[[str, "str | None"], None]  # (후보 id, 고친 문구 또는 None)
 
@@ -56,43 +53,29 @@ class SuggestionPanel(QFrame):
         self.error_label = QLabel("")
         self.copy_button = QPushButton("복사")
         self.restore_button = QPushButton("자동 후보로 되돌리기")
+        theme.compact(self.copy_button)
+        theme.compact(self.restore_button)
         for label in (self.guidance_label, self.evidence_label, self.caution_label,
                       self.error_label):
             label.setWordWrap(True)
             label.setTextFormat(Qt.TextFormat.PlainText)  # 영상에서 읽은 글자가 섞인다
+        for label in (self.title_label, self.guidance_label, self.evidence_label,
+                      self.caution_label, self.error_label):
+            theme.shrinkable(label)  # 끊을 곳이 없는 긴 글이 패널을 넓히지 않게
 
         head = QHBoxLayout()
         head.setSpacing(6)
         head.addWidget(self.title_label, 1)
         head.addWidget(self.restore_button)
         head.addWidget(self.copy_button)
-        # 본문은 길어질 수 있으므로 스크롤한다. 상세 영역이 영상과 목록을 밀어내지 않게 한다.
-        body = QWidget()
-        body.setObjectName("SuggestionBody")
-        body_layout = QVBoxLayout(body)
-        body_layout.setContentsMargins(0, 0, 4, 0)
-        body_layout.setSpacing(4)
-        for widget in (self.guidance_label, self.editor, self.caution_label, self.evidence_label):
-            body_layout.addWidget(widget)
-        body_layout.addStretch(1)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.scroll.setMinimumHeight(_BODY_MIN_HEIGHT)
-        self.scroll.setMaximumHeight(_BODY_MAX_HEIGHT)
-        self.scroll.setStyleSheet(
-            "QScrollArea, #SuggestionBody { background: transparent; }"
-        )
-        self.scroll.viewport().setAutoFillBackground(False)
-        self.scroll.setWidget(body)
-
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 6, 12, 6)
+        layout.setContentsMargins(12, 8, 12, 10)
         layout.setSpacing(4)
         layout.addLayout(head)
-        layout.addWidget(self.scroll, 1)
-        layout.addWidget(self.error_label)  # 저장 실패는 스크롤에 가려지지 않게 밖에 둔다
+        # 저장 실패는 아래 글에 밀려 가려지지 않게 위에 둔다
+        for widget in (self.error_label, self.guidance_label, self.editor, self.caution_label,
+                       self.evidence_label):
+            layout.addWidget(widget)
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
@@ -134,9 +117,6 @@ class SuggestionPanel(QFrame):
         for label in (self.guidance_label, self.evidence_label, self.caution_label,
                       self.error_label):
             label.setHidden(not label.text())
-        bar = self.scroll.verticalScrollBar()
-        if bar is not None:
-            bar.setValue(0)
         self.restore_button.setEnabled(has_text and edited is not None)
 
     def flush(self) -> None:

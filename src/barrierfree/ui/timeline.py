@@ -15,13 +15,13 @@ from PyQt6.QtGui import (
     QPainter,
     QPaintEvent,
     QPen,
-    QPolygonF,
 )
 from PyQt6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
 
 from barrierfree.analysis.timeline_tracks import Span, Track, TrackId
 from barrierfree.models import ReviewStatus, Verdict
 from barrierfree.ui import theme
+from barrierfree.ui.shapes import draw_verdict_shape
 
 CAPTION = (
     "■ 문제 의심 ▲ 검수 필요 ○ 판단 불가 · 굵은 테두리 확정, 점선 기각.\n"
@@ -193,20 +193,8 @@ class _Canvas(QWidget):
         painter.setPen(pen)
         painter.setBrush(QColor(_MARK_FILLS[span.verdict]))
         painter.drawRect(rect)
-        # 판정의 모양은 글자가 아니라 도형으로 그린다(좁은 칸에서도 구분되게)
         box = QRectF(rect.left() + 2, rect.center().y() - _SHAPE / 2, _SHAPE, _SHAPE)
-        painter.setPen(QPen(ink, 1.5))
-        if span.verdict is Verdict.UNDETERMINED:
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.drawEllipse(box)
-        else:
-            painter.setBrush(ink)
-            if span.verdict is Verdict.ERROR:
-                painter.drawRect(box)
-            else:
-                painter.drawPolygon(QPolygonF([
-                    QPointF(box.center().x(), box.top()), box.bottomRight(), box.bottomLeft(),
-                ]))
+        draw_verdict_shape(painter, box, span.verdict, ink)
         if span.issue_id == self.selected:
             painter.setPen(QPen(QColor(theme.COLORS["primary"]), 2))
             painter.setBrush(Qt.BrushStyle.NoBrush)
