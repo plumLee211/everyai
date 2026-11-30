@@ -19,6 +19,7 @@ class FakePlayer(QWidget):
 
     playback_failed = pyqtSignal(str)
     activity = pyqtSignal()  # 재생/탐색 같은 플레이어 조작
+    position_changed = pyqtSignal(float)
 
     def __init__(self) -> None:
         super().__init__()
@@ -34,6 +35,7 @@ class FakePlayer(QWidget):
 
     def seek(self, seconds: float) -> None:
         self.seeks.append(seconds)
+        self.position_changed.emit(seconds)
         self.playing = False  # 문제를 선택해도 자동으로 재생하지 않는다
 
     def pause(self) -> None:

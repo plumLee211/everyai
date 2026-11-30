@@ -90,6 +90,7 @@ class QtMediaBackend(QObject):
 class VideoPlayerPanel(QWidget):
     playback_failed = pyqtSignal(str)
     activity = pyqtSignal()  # 재생 버튼이나 탐색 슬라이더를 조작했다
+    position_changed = pyqtSignal(float)  # 재생 위치(초). 타임라인이 따라간다
 
     def __init__(
         self,
@@ -156,6 +157,7 @@ class VideoPlayerPanel(QWidget):
         if not self.slider.isSliderDown():
             self.slider.setValue(ms)
         self.position_label.setText(format_time(ms / 1000))
+        self.position_changed.emit(ms / 1000)
 
     def _on_slider_moved(self, ms: int) -> None:
         self.activity.emit()
