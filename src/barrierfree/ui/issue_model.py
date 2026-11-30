@@ -28,6 +28,7 @@ _STATUS_COLORS = {
 
 COLUMNS = ("시간", "유형", "내용", "자동 판정", "상태")
 ISSUE_ID_ROLE = Qt.ItemDataRole.UserRole
+ISSUE_ROLE = Qt.ItemDataRole.UserRole + 1  # 카드 모양이 한 번에 그릴 후보 전체
 
 
 def format_time(seconds: float) -> str:
@@ -35,6 +36,15 @@ def format_time(seconds: float) -> str:
     hours, rest = divmod(total, 3600)
     minutes, secs = divmod(rest, 60)
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes:02d}:{secs:02d}"
+
+
+def card_text(issue: Issue) -> str:
+    """카드의 내용을 글로 읽는다(화면 읽기 도구용)."""
+    return (
+        f"{ISSUE_KIND_LABELS[issue.kind]}, 자동 판정 {VERDICT_LABELS[issue.verdict]}, "
+        f"{REVIEW_STATUS_LABELS[issue.review_status]}, "
+        f"{format_time(issue.start_s)}부터 {format_time(issue.end_s)}까지. {issue.reason}"
+    )
 
 
 class IssueTableModel(QAbstractTableModel):
@@ -70,6 +80,10 @@ class IssueTableModel(QAbstractTableModel):
         issue = self._rows[index.row()]
         if role == ISSUE_ID_ROLE:
             return issue.id
+        if role == ISSUE_ROLE:
+            return issue
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return card_text(issue)
         if role == Qt.ItemDataRole.ToolTipRole and index.column() == 2:
             return issue.reason
         if role == Qt.ItemDataRole.ForegroundRole:

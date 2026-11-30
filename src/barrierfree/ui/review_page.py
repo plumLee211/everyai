@@ -14,15 +14,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from PyQt6.QtCore import QItemSelection, pyqtSignal
+from PyQt6.QtCore import QItemSelection, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
+    QScrollArea,
     QSplitter,
     QTableView,
     QTabWidget,
@@ -32,17 +34,22 @@ from PyQt6.QtWidgets import (
 
 from barrierfree.analysis.compare_rows import CompareData
 from barrierfree.analysis.suggestions import is_uncertain
-from barrierfree.analysis.timeline_tracks import build_tracks
+from barrierfree.analysis.timeline_tracks import Track, TrackId, build_tracks
 from barrierfree.models import (
     ISSUE_KIND_LABELS,
+    NOTE_CATEGORY_LABELS,
     REVIEW_STATUS_LABELS,
     VERDICT_LABELS,
+    AnalysisNote,
     Issue,
     IssueSource,
+    NoteCode,
+    NoteSource,
     ReviewStatus,
     Verdict,
 )
 from barrierfree.review_state import (
+    GROUP_BY_SOURCE,
     GROUP_LABELS,
     ExportError,
     IssueFilter,
@@ -53,10 +60,23 @@ from barrierfree.review_state import (
 from barrierfree.ui import theme
 from barrierfree.ui.compare_view import CompareView
 from barrierfree.ui.dialogs import Dialogs
+from barrierfree.ui.issue_card import CARD_HEIGHT, IssueCardDelegate
 from barrierfree.ui.issue_model import ISSUE_ID_ROLE, IssueTableModel, format_time
 from barrierfree.ui.limits import LIMITS_TEXT, LIMITS_TITLE
 from barrierfree.ui.suggestion_panel import SuggestionPanel
 from barrierfree.ui.timeline import AnalysisTimeline
+
+_CARD_COLUMN = 2  # 모델의 '내용' 열을 카드로 그린다
+_PANEL_MIN_WIDTH = 320
+_MAIN_MIN_HEIGHT = 470  # 영상과 후보 패널. 상세가 들어가도 확정·기각이 보이는 높이
+_DETAIL_SCROLL_MIN_HEIGHT = 70
+_HINT_HEIGHT = 48
+_UNLIMITED = 16_777_215
+_TRACK_SOURCES = {
+    TrackId.SPEECH: NoteSource.STT,
+    TrackId.SCREEN: NoteSource.OCR,
+    TrackId.SUBTITLE: NoteSource.SUBTITLE,
+}
 
 _STATUS_TONES = {
     ReviewStatus.UNREVIEWED: "warn",
@@ -87,6 +107,46 @@ def uncertainty_text(issue: Issue) -> str:
     return "인식이 불확실한 항목입니다. 원본 영상을 확인하세요." if is_uncertain(issue) else ""
 
 
+def _source_lines(tracks: list[Track], notes: list[AnalysisNote]) -> str:
+    """입력 자료의 상태. 건수만 보이며 비율이나 점수를 만들지 않는다."""
+    lines: list[str] = []
+    for track in tracks:
+        source = _TRACK_SOURCES.get(track.id)
+        if source is None:
+            continue
+        if track.status:
+            text = track.status
+        elif track.id is TrackId.SPEECH:
+            text = f"인식 {len(track.spans)}구간"
+        elif track.id is TrackId.SCREEN:
+            uncertain = sum(span.faint for span in track.spans)
+            text = f"인식 {len(track.spans)}구간(불확실 {uncertain})"
+        else:
+            text = f"{len(track.spans)}구간"
+        mine = [n for n in notes if n.source is source]
+        suspected = sum(n.code is NoteCode.SPEECH_MAYBE_MISSED for n in mine)
+        if suspected:
+            text += f" · 누락 의심 {suspected}건"
+        if any(NOTE_CATEGORY_LABELS.get(n.code) == "확인 실패" for n in mine):
+            text += " · 일부 확인 실패"
+        lines.append(f"{track.label}: {text}")
+    return "\n".join(lines)
+
+
+class _PageContent(QWidget):
+    """스크롤 영역 안의 검수 화면.
+
+    스크롤 영역은 줄 바꿈 라벨이 있는 내용에 `heightForWidth`(선호 높이)를 쓴다. 그러면 영상·후보
+    영역이 필요한 것보다 커져 아래가 밀려난다. 그 폭에서의 **최소** 높이를 돌려주어, 창에 여유가
+    있을 때만 늘어나게 한다.
+    """
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        layout = self.layout()
+        least = self.minimumSizeHint().height()
+        return int(least if layout is None else max(least, layout.minimumHeightForWidth(width)))
+
+
 class ReviewPage(QWidget):
     new_analysis_requested = pyqtSignal()
     activity = pyqtSignal()  # 사용자 상호작용이 있었다(검수 시간 측정용)
@@ -105,6 +165,7 @@ class ReviewPage(QWidget):
         self._selected: str | None = None
         self._loading = False
         self._compare_data: CompareData | None = None
+        self._shown_in_detail = ""
 
         # 상단 요약 (REV-01~07)
         self.video_name_label = QLabel("")
@@ -127,6 +188,11 @@ class ReviewPage(QWidget):
 
         self.timeline = AnalysisTimeline()
         self.suggestion_panel = SuggestionPanel()
+        self.video_meta_label = QLabel("")
+        self.progress_label = QLabel("")
+        self.direction_label = QLabel("")
+        self.sources_label = QLabel("")
+        self.detail_body = QWidget()
 
         # 후보 목록 (우)
         self.group_filter = QComboBox()
@@ -186,6 +252,8 @@ class ReviewPage(QWidget):
         for title in (self.speech_title_label, self.compare_title_label):
             theme.role(title, "caption")
         theme.primary(self.confirm_button)
+        theme.link(self.reset_button)
+        self._card_delegate = IssueCardDelegate(self.table_view)
         self._build_layout()
         self.new_analysis_button.clicked.connect(self.new_analysis_requested.emit)
         self.export_button.clicked.connect(self._export)
@@ -207,99 +275,217 @@ class ReviewPage(QWidget):
         self._show_detail(None)
 
     def _build_layout(self) -> None:
+        for label in (self.video_name_label, self.video_meta_label, self.kind_label,
+                      self.span_label, self.reason_label, self.speech_label, self.compare_label,
+                      self.verdict_label, self.confidence_label, self.notices_label,
+                      self.detail_hint_label, self.empty_label):
+            theme.shrinkable(label)
+        for label in (self.reason_label, self.speech_label, self.compare_label,
+                      self.confidence_label, self.notices_label, self.detail_hint_label,
+                      self.kind_label):
+            label.setWordWrap(True)
+        for label in (self.reason_label, self.speech_label, self.compare_label):
+            label.setTextFormat(Qt.TextFormat.PlainText)  # 영상에서 읽은 글자가 섞인다
+
+        content = _PageContent()
+        content.setObjectName("ReviewContent")
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 0, 0, 16)
+        layout.setSpacing(10)
+        layout.addLayout(self._build_header())
+        layout.addWidget(self.notices_label)
+        layout.addWidget(self._build_main(), 1)
+        layout.addLayout(self._build_summary())
+        timeline_card = theme.card((12, 10, 12, 8), 4)
+        timeline_card.layout().addWidget(self.timeline)
+        layout.addWidget(timeline_card)
+
+        # 작은 창에서는 아래쪽(요약·타임라인)을 세로로 스크롤한다. 가로로는 스크롤하지 않는다.
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("ReviewScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        viewport = self.scroll.viewport()
+        if viewport is not None:
+            viewport.setAutoFillBackground(False)
+        self.scroll.setWidget(content)
+        content.setAutoFillBackground(False)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.scroll)
+
+    def _build_header(self) -> QHBoxLayout:
         top = QHBoxLayout()
-        top.setSpacing(10)
-        top.addWidget(self.video_name_label)
-        top.addSpacing(12)
-        for widget in (self.unreviewed_label, self.confirmed_label, self.dismissed_label):
-            top.addWidget(widget)
-        top.addStretch(1)
-        top.addWidget(self.limits_button)
-        top.addWidget(self.new_analysis_button)
-        top.addWidget(self.metrics_button)
-        top.addWidget(self.export_button)
+        top.setSpacing(8)
+        top.addWidget(self.video_name_label, 1)
+        for button in (self.limits_button, self.new_analysis_button, self.metrics_button,
+                       self.export_button):
+            top.addWidget(button)
+        return top
 
-        list_card = theme.card((16, 16, 16, 16), 10)
-        list_layout = list_card.layout()
-        assert isinstance(list_layout, QVBoxLayout)
-        list_layout.addWidget(self.total_label)
-        filters = QHBoxLayout()
-        for combo in (self.group_filter, self.status_filter, self.verdict_filter):
-            filters.addWidget(combo)
-        filters.addStretch(1)
-        list_layout.addLayout(filters)
-        list_layout.addWidget(self.table_view, 1)
-        list_layout.addWidget(self.empty_label)
-        list_layout.addWidget(self.verdict_summary_label)
+    def _build_main(self) -> QSplitter:
+        video = QWidget()
+        video_layout = QVBoxLayout(video)
+        video_layout.setContentsMargins(0, 0, 0, 0)
+        video_layout.addWidget(self.player, 1)
+        video_layout.addWidget(self.player_error_label)
+        video_layout.addWidget(self.video_meta_label)
 
-        left = QWidget()
-        left_layout = QVBoxLayout(left)
-        left_layout.setContentsMargins(0, 0, 0, 0)
-        left_layout.addWidget(self.player, 1)
-        left_layout.addWidget(self.player_error_label)
-        left_layout.addWidget(self.timeline)  # 오른쪽의 어느 탭에서도 보인다
+        self.list_splitter = QSplitter(Qt.Orientation.Vertical)
+        self.list_splitter.setChildrenCollapsible(False)
+        self.list_splitter.setHandleWidth(8)
+        self.list_splitter.addWidget(self._build_list())
+        self.list_splitter.addWidget(self._build_detail())
+        self.list_splitter.setStretchFactor(0, 1)
 
-        splitter = QSplitter()
-        splitter.setChildrenCollapsible(False)
-        splitter.setHandleWidth(12)
         self.tabs = QTabWidget()
-        self.tabs.addTab(list_card, "후보 목록")
+        self.tabs.setMinimumWidth(_PANEL_MIN_WIDTH)
+        self.tabs.addTab(self.list_splitter, "후보 목록")
         self.compare_view = CompareView()
         self.tabs.addTab(self.compare_view, "대조 보기")
         self.tabs.currentChanged.connect(self._on_tab_changed)
         self.compare_view.seek_requested.connect(self._seek_from_compare)
         self.compare_view.issue_requested.connect(self._open_issue)
         self.compare_view.activity.connect(self.activity)
-        splitter.addWidget(left)
-        splitter.addWidget(self.tabs)
-        splitter.setSizes([60, 40])  # 좌 약 60%, 우 약 40%
 
-        detail = theme.card((16, 14, 16, 14), 10)
+        self.main_splitter = QSplitter()
+        self.main_splitter.setChildrenCollapsible(False)
+        self.main_splitter.setHandleWidth(12)
+        self.main_splitter.setMinimumHeight(_MAIN_MIN_HEIGHT)
+        self.main_splitter.addWidget(video)
+        self.main_splitter.addWidget(self.tabs)
+        self.main_splitter.setStretchFactor(0, 3)
+        self.main_splitter.setStretchFactor(1, 2)
+        self.main_splitter.setSizes([600, 400])  # 좌 약 60%, 우 약 40%
+        return self.main_splitter
+
+    def _build_list(self) -> QFrame:
+        card = theme.card((10, 10, 10, 8), 6)
+        layout = card.layout()
+        assert isinstance(layout, QVBoxLayout)
+        layout.addWidget(self.total_label)
+        filters = QHBoxLayout()
+        filters.setSpacing(6)
+        for combo in (self.group_filter, self.status_filter, self.verdict_filter):
+            combo.setSizeAdjustPolicy(
+                QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+            )
+            combo.setMinimumContentsLength(4)
+            filters.addWidget(combo, 1)
+        layout.addLayout(filters)
+        self.table_view.setMinimumHeight(CARD_HEIGHT)
+        self.table_view.setVerticalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel
+        )
+        layout.addWidget(self.table_view, 1)
+        layout.addWidget(self.empty_label)
+        return card
+
+    def _build_detail(self) -> QFrame:
+        detail = theme.card((12, 8, 12, 8), 6)
         self.detail_card = detail
-        detail_layout = detail.layout()
-        assert isinstance(detail_layout, QVBoxLayout)
+        outer = detail.layout()
+        assert isinstance(outer, QVBoxLayout)
+        outer.addWidget(self.detail_hint_label)
+
+        body_layout = QVBoxLayout(self.detail_body)
+        body_layout.setContentsMargins(0, 0, 0, 0)
+        body_layout.setSpacing(6)
         head = QHBoxLayout()
-        head.setSpacing(10)
-        head.addWidget(self.span_label)
-        head.addWidget(self.kind_label)
-        head.addStretch(1)
+        head.setSpacing(8)
+        head.addWidget(self.span_label, 1)
         head.addWidget(self.status_label)
-        detail_layout.addLayout(head)
-        detail_layout.addWidget(self.reason_label)
-        compare = QHBoxLayout()
-        compare.setSpacing(12)
-        for kind, title, body in (
+        body_layout.addLayout(head)
+
+        inner = QWidget()
+        inner.setObjectName("DetailScrollBody")
+        inner_layout = QVBoxLayout(inner)
+        inner_layout.setContentsMargins(0, 0, 4, 0)
+        inner_layout.setSpacing(6)
+        kind_row = QHBoxLayout()
+        kind_row.setSpacing(10)
+        kind_row.addWidget(self.kind_label, 3)
+        kind_row.addWidget(self.verdict_label, 2)
+        inner_layout.addLayout(kind_row)
+        inner_layout.addWidget(self.confidence_label)
+        # 무엇을 확인하고 어떻게 고칠지가 먼저 보이게 하고, 사유와 원문 근거는 그 아래에 둔다
+        # (사유는 선택한 카드에도 보인다)
+        inner_layout.addWidget(self.suggestion_panel)
+        inner_layout.addWidget(self.reason_label)
+        for kind, title, text in (
             ("speech", self.speech_title_label, self.speech_label),
             ("subtitle", self.compare_title_label, self.compare_label),
         ):
             box = QFrame()
             box.setProperty("compare", kind)
             box_layout = QVBoxLayout(box)
-            box_layout.setContentsMargins(12, 10, 12, 10)
+            box_layout.setContentsMargins(10, 6, 10, 8)
+            box_layout.setSpacing(2)
             box_layout.addWidget(title)
-            box_layout.addWidget(body)
-            box_layout.addStretch(1)
-            compare.addWidget(box, 1)
-        compare.addWidget(self.suggestion_panel, 2)
-        detail_layout.addLayout(compare)
-        meta = QHBoxLayout()
-        meta.addWidget(self.verdict_label)
-        meta.addWidget(self.confidence_label, 1)
-        detail_layout.addLayout(meta)
-        actions = QHBoxLayout()
-        actions.setSpacing(8)
-        actions.addWidget(self.detail_hint_label, 1)
-        for button in (self.reset_button, self.dismiss_button, self.confirm_button):
-            actions.addWidget(button)
-        detail_layout.addLayout(actions)
+            box_layout.addWidget(text)
+            inner_layout.addWidget(box)
+        inner_layout.addStretch(1)
+        self.detail_scroll = QScrollArea()
+        self.detail_scroll.setObjectName("DetailScroll")
+        self.detail_scroll.setWidgetResizable(True)
+        self.detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.detail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        viewport = self.detail_scroll.viewport()
+        if viewport is not None:
+            viewport.setAutoFillBackground(False)
+        self.detail_scroll.setWidget(inner)
+        inner.setAutoFillBackground(False)
+        self.detail_scroll.setMinimumHeight(_DETAIL_SCROLL_MIN_HEIGHT)
+        body_layout.addWidget(self.detail_scroll, 1)
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 16)
-        layout.setSpacing(12)
-        layout.addLayout(top)
-        layout.addWidget(self.notices_label)
-        layout.addWidget(splitter, 1)
-        layout.addWidget(detail)
+        # 확정·기각은 스크롤 밖에 두어 항상 보이게 한다
+        actions = QHBoxLayout()
+        actions.setSpacing(6)
+        actions.addWidget(self.reset_button)
+        actions.addStretch(1)
+        actions.addWidget(self.dismiss_button)
+        actions.addWidget(self.confirm_button)
+        body_layout.addLayout(actions)
+        outer.addWidget(self.detail_body, 1)
+        return detail
+
+    def _build_summary(self) -> QHBoxLayout:
+        row = QHBoxLayout()
+        row.setSpacing(10)
+
+        def tile(title: str, stretch: int) -> QVBoxLayout:
+            card = theme.card((12, 8, 12, 8), 2)
+            layout = card.layout()
+            assert isinstance(layout, QVBoxLayout)
+            layout.addWidget(theme.shrinkable(theme.role(QLabel(title), "caption")))
+            row.addWidget(card, stretch)
+            return layout
+
+        def text(layout: QVBoxLayout, label: QLabel) -> None:
+            label.setWordWrap(True)
+            layout.addWidget(theme.shrinkable(label))
+
+        verdicts = tile("자동 판정별 후보", 2)
+        text(verdicts, self.verdict_summary_label)
+        verdicts.addStretch(1)
+        progress = tile("검토 진행", 3)
+        text(progress, self.progress_label)
+        chips = QGridLayout()
+        chips.setSpacing(4)
+        for position, label in enumerate(
+            (self.unreviewed_label, self.confirmed_label, self.dismissed_label)
+        ):
+            chips.addWidget(label, position // 2, position % 2, Qt.AlignmentFlag.AlignLeft)
+        progress.addLayout(chips)
+        progress.addStretch(1)
+        directions = tile("점검 방향별 후보", 2)
+        text(directions, self.direction_label)
+        directions.addStretch(1)
+        sources = tile("입력 자료 상태", 4)
+        text(sources, self.sources_label)
+        sources.addStretch(1)
+        return row
 
     # ----- 불러오기 -----
 
@@ -331,15 +517,24 @@ class ReviewPage(QWidget):
         self._model = IssueTableModel(state)
         self.table_view.setModel(self._model)
         self.table_view.selectionModel().selectionChanged.connect(self._on_selection_changed)
-        self.table_view.resizeColumnsToContents()
-        self.table_view.setColumnHidden(1, True)  # 유형·자동 판정은 상세 패널에서 본다
-        self.table_view.setColumnHidden(3, True)
+        for column in range(self._model.columnCount()):
+            self.table_view.setColumnHidden(column, column != _CARD_COLUMN)
+        self.table_view.setItemDelegateForColumn(_CARD_COLUMN, self._card_delegate)
         self.table_view.horizontalHeader().setSectionResizeMode(
-            2, QHeaderView.ResizeMode.Stretch
+            _CARD_COLUMN, QHeaderView.ResizeMode.Stretch
         )
+        rows = self.table_view.verticalHeader()
+        rows.setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        rows.setDefaultSectionSize(CARD_HEIGHT)
         self._loading = False
 
         self.video_name_label.setText(f"검수  /  {state.session.video_name}")
+        self.video_name_label.setToolTip(Qt.convertFromPlainText(state.session.video_name))
+        meta = (
+            f"{state.session.video_name}  ·  길이 {format_time(state.session.video_duration_s)}"
+        )
+        self.video_meta_label.setText(meta)
+        self.video_meta_label.setToolTip(meta)
         notices = "\n".join(state.notices())
         self.notices_label.setText(notices)
         self.notices_label.setVisible(bool(notices))
@@ -365,6 +560,7 @@ class ReviewPage(QWidget):
             self._compare_data, self._state.issues, self._state.notes(), session.subtitle_source
         )
         self.timeline.set_content(tracks, session.video_duration_s)
+        self.sources_label.setText(_source_lines(tracks, self._state.notes()))
 
     def _open_issue_from_timeline(self, issue_id: str) -> None:
         if self._state is None:
@@ -461,6 +657,10 @@ class ReviewPage(QWidget):
 
     def _show_detail(self, issue: Issue | None) -> None:
         has = issue is not None
+        self._set_detail_open(has)
+        if issue is not None:
+            # 상세가 열리면 목록이 짧아진다. 배치가 끝난 뒤에 선택한 카드를 보이게 한다
+            QTimer.singleShot(0, self._reveal_selected_card)
         self.timeline.set_selected(issue.id if issue is not None else None)
         self._show_suggestion(issue)
         for button in (self.confirm_button, self.dismiss_button, self.reset_button):
@@ -473,6 +673,10 @@ class ReviewPage(QWidget):
                 label.setText("")
             self.confidence_label.setHidden(True)
             return
+        bar = self.detail_scroll.verticalScrollBar()
+        if bar is not None and issue.id != self._shown_in_detail:
+            bar.setValue(0)
+        self._shown_in_detail = issue.id
         screen = issue.source is not IssueSource.M1
         self.kind_label.setText(f"후보 유형: {ISSUE_KIND_LABELS[issue.kind]}")
         self.span_label.setText(
@@ -488,6 +692,23 @@ class ReviewPage(QWidget):
         self.confidence_label.setHidden(not uncertainty)
         self.status_label.setText(f"검수 상태: {REVIEW_STATUS_LABELS[issue.review_status]}")
         theme.set_tone(self.status_label, _STATUS_TONES[issue.review_status])
+
+    def _reveal_selected_card(self) -> None:
+        if self._model is None or self._selected is None:
+            return
+        row = self._model.row_of(self._selected)
+        if row is not None:
+            self.table_view.scrollTo(self._model.index(row, _CARD_COLUMN))
+
+    def _set_detail_open(self, is_open: bool) -> None:
+        """선택이 없으면 안내 한 줄만 두어 목록이 자리를 쓰게 한다."""
+        was_open = not self.detail_body.isHidden()
+        self.detail_body.setHidden(not is_open)
+        self.detail_hint_label.setHidden(is_open)
+        self.detail_card.setMaximumHeight(_UNLIMITED if is_open else _HINT_HEIGHT)
+        if is_open and not was_open:  # 사용자가 조절한 비율은 선택을 옮겨도 유지한다
+            total = sum(self.list_splitter.sizes()) or _MAIN_MIN_HEIGHT
+            self.list_splitter.setSizes([total * 2 // 5, total * 3 // 5])
 
     def _show_suggestion(self, issue: Issue | None) -> None:
         self.flush_edits()  # 저장한 뒤에 읽어야 방금 고친 문구가 다시 보인다
@@ -533,7 +754,14 @@ class ReviewPage(QWidget):
         self.confirmed_label.setText(f"확정한 문제 {s.confirmed}")
         self.dismissed_label.setText(f"기각 {s.dismissed}")
         parts = [f"{VERDICT_LABELS[v]} {s.by_verdict.get(v, 0)}" for v in VERDICT_LABELS]
-        self.verdict_summary_label.setText(" · ".join(parts))
+        self.verdict_summary_label.setText("\n".join(parts))
+        self.progress_label.setText(f"검토 {s.total - s.unreviewed}/{s.total}")
+        issues = self._state.issues
+        self.direction_label.setText("\n".join(
+            f"{label} {sum(GROUP_BY_SOURCE[i.source] is group for i in issues)}"
+            for group, label in GROUP_LABELS.items()
+            if group is not KindGroup.ALL
+        ))
 
     def _refresh_empty_label(self) -> None:
         shown = self._model.rowCount() if self._model is not None else 0
@@ -542,6 +770,7 @@ class ReviewPage(QWidget):
             self.empty_label.setText(NO_CANDIDATES)
         else:
             self.empty_label.setText(NO_MATCH if has_data and shown == 0 else "")
+        self.empty_label.setHidden(not self.empty_label.text())  # 빈 줄이 목록 자리를 먹지 않게
 
     # ----- 내보내기·재생 오류 -----
 

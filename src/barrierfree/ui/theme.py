@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from PyQt6.QtGui import QColor, QPalette
-from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QApplication, QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 COLORS = {
     "primary": "#2F5BD0",
@@ -135,6 +135,7 @@ QPushButton[variant="link"] {{ border: 0; background: transparent; color: {c["mu
     padding: 4px 8px; font-weight: 500; }}
 QPushButton[variant="link"]:hover {{ color: {c["primary"]}; background: transparent; }}
 QPushButton:focus {{ border: 1px solid {c["primary"]}; }}
+QPushButton[compact="true"] {{ padding: 3px 10px; border-radius: 6px; }}
 
 /* ---- 입력 ---- */
 QLineEdit, QComboBox {{
@@ -177,6 +178,20 @@ QTableView {{ background: transparent; border: 0; gridline-color: transparent;
 QTableView::item {{ padding: 8px 6px; border-bottom: 1px solid {c["border"]}; }}
 QHeaderView::section {{ background: transparent; border: 0; color: {c["muted"]};
     font-size: 11px; padding: 4px 6px; }}
+
+/* ---- 검수 화면 ---- */
+#ReviewContent {{ background: transparent; }}
+QScrollArea#ReviewScroll, QScrollArea#DetailScroll {{ background: transparent; border: 0; }}
+#DetailScrollBody {{ background: transparent; }}
+
+/* ---- 스크롤바 ---- */
+QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
+QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
+QScrollBar::handle {{ background: #C5CAD6; border-radius: 4px; min-height: 32px;
+    min-width: 32px; margin: 1px; }}
+QScrollBar::handle:hover {{ background: {c["faint"]}; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; border: 0; }}
+QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 
 /* ---- 플레이어 ---- */
 #PlayerPanel {{ background: {c["player_bg"]}; border-radius: 12px; }}
@@ -222,6 +237,19 @@ def role(label: QLabel, name: str) -> QLabel:
     """텍스트 역할(title/section/muted/caption/error)을 지정한다."""
     label.setProperty("role", name)
     return label
+
+
+def shrinkable(label: QLabel) -> QLabel:
+    """글의 길이가 배치의 최소 폭을 정하지 않게 한다(줄 바꿈을 켠 라벨은 높이로 늘어난다)."""
+    policy = label.sizePolicy()
+    policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+    label.setSizePolicy(policy)
+    return label
+
+
+def compact(button: QWidget) -> None:
+    """좁은 패널 안의 작은 버튼."""
+    button.setProperty("compact", True)
 
 
 def primary(button: QWidget) -> None:
