@@ -528,5 +528,6 @@ class MainWindow(QMainWindow):
                     )
                     event.ignore()
                     return
+        self.review_page.flush_edits()  # 입력 직후에 닫아도 고친 제안 문구를 남긴다
         self._end_review_timing()  # 종료 직전에 검수 시간을 저장한다
         event.accept()
