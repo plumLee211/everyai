@@ -8,6 +8,7 @@
 - [`project/screen-overview.md`](project/screen-overview.md): 화면 구성 개요
 - [`project/database-design-draft.md`](project/database-design-draft.md): 구현 참고용 DB 설계 초안
 - [`project/feature-spec.md`](project/feature-spec.md): **현재 구현 기준** 기능 정의서(소스코드에 구현된 기능만, 기능별 입력·동작 규칙·출력·예외·구현 위치)
+- [`project/evaluation-results.md`](project/evaluation-results.md): 정확도 측정 결과(Phase 2 기준선), 원인 분석과 개선 후보
 
 제품 브리프와 화면 문서는 구현 전 작성된 요구사항 자료입니다. 현재 구현 범위와 동작은 `feature-spec.md`(소스코드 기준)와 코드, 테스트에서 확인하세요.
 
