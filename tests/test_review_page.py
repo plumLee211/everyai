@@ -122,7 +122,7 @@ def test_detail_panel_shows_the_comparison(env: Env) -> None:
 
 def test_screen_issue_labels_the_comparison_as_screen_text(env: Env) -> None:
     env.select(2)
-    assert "화면 글자" in env.page.compare_title_label.text()
+    assert "화면 문자 인식" in env.page.compare_title_label.text()
 
 
 @pytest.mark.parametrize(

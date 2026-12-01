@@ -83,7 +83,7 @@ QToolTip {{ background: {c["text"]}; color: {c["surface"]}; border: 0; padding: 
 #Brand {{ color: {c["primary"]}; font-size: 18px; font-weight: 700; }}
 #WorkTitle {{ font-size: 14px; font-weight: 600; }}
 #Sidebar {{ background: {c["sidebar_bg"]}; border-right: 1px solid {c["border"]}; }}
-#Sidebar QLabel#SidebarSection {{ color: {c["muted"]}; font-size: 11px; }}
+#Sidebar QLabel#SidebarSection {{ color: {c["muted"]}; font-size: 12px; }}
 #Sidebar QFrame#SidebarDivider {{ background: {c["border"]}; max-height: 1px; border: 0; }}
 #Sidebar QPushButton {{
     text-align: left; border: 0; border-radius: 8px; padding: 9px 12px;
@@ -103,7 +103,8 @@ QFrame[tile="true"] {{ background: {c["tile_bg"]}; border: 0; border-radius: 8px
 QFrame[tile="true"] QLabel {{ background: transparent; }}
 QFrame[card="true"] QLabel {{ background: transparent; border: 0; }}
 QLabel[role="title"] {{ font-size: 26px; font-weight: 700; }}
-QLabel[role="section"] {{ font-size: 14px; font-weight: 700; }}
+/* 글자 단계(자체 기준): 제목 18 · 영역 16 · 본문 14 · 보조 12. 12px 아래는 쓰지 않는다 */
+QLabel[role="section"] {{ font-size: 16px; font-weight: 700; }}
 QLabel[role="muted"] {{ color: {c["muted"]}; }}
 QLabel[role="caption"] {{ color: {c["muted"]}; font-size: 12px; }}
 QLabel[role="error"] {{ color: {c["danger_fg"]}; }}
@@ -114,7 +115,7 @@ QFrame[banner="warn"] {{ background: {c["warn_bg"]}; border: 0; border-radius: 8
 QFrame[banner="warn"] QLabel {{ background: transparent; color: {c["warn_fg"]}; }}
 
 /* ---- 칩(상태 표시) ---- */
-QLabel[chip="true"] {{ border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 600; }}
+QLabel[chip="true"] {{ border-radius: 6px; padding: 4px 8px; font-size: 12px; font-weight: 600; }}
 QLabel[chip="true"][tone="success"] {{ background: {c["success_bg"]}; color: {c["success_fg"]}; }}
 QLabel[chip="true"][tone="warn"] {{ background: {c["warn_bg"]}; color: {c["warn_fg"]}; }}
 QLabel[chip="true"][tone="danger"] {{ background: {c["danger_bg"]}; color: {c["danger_fg"]}; }}
@@ -146,6 +147,9 @@ QLineEdit, QComboBox {{
     padding: 7px 10px; min-height: 18px;
 }}
 QComboBox::drop-down {{ border: 0; width: 22px; }}
+/* 키보드 초점이 어디 있는지 보이게 한다 */
+QLineEdit:focus, QComboBox:focus, QPlainTextEdit:focus {{ border: 1px solid {c["primary"]}; }}
+QTabBar::tab:focus {{ color: {c["primary"]}; text-decoration: underline; }}
 QComboBox QAbstractItemView {{ background: {c["surface"]}; border: 1px solid {c["border"]};
     selection-background-color: {c["primary_weak"]}; selection-color: {c["text"]}; }}
 QCheckBox {{ spacing: 8px; }}
@@ -180,7 +184,7 @@ QTableView {{ background: transparent; border: 0; gridline-color: transparent;
     alternate-background-color: transparent; outline: 0; }}
 QTableView::item {{ padding: 8px 6px; border-bottom: 1px solid {c["border"]}; }}
 QHeaderView::section {{ background: transparent; border: 0; color: {c["muted"]};
-    font-size: 11px; padding: 4px 6px; }}
+    font-size: 12px; padding: 4px 6px; }}
 
 /* ---- 검수 화면 ---- */
 #ReviewContent {{ background: transparent; }}
@@ -223,7 +227,7 @@ QFrame[compare] QLabel {{ background: transparent; }}
 QFrame[detail="true"] QLabel {{ font-size: 14px; }}
 QFrame[detail="true"] QLabel[role="section"] {{ font-size: 16px; }}
 QFrame[detail="true"] QLabel[role="caption"] {{ font-size: 12px; }}
-QFrame[detail="true"] QLabel[chip="true"] {{ font-size: 11px; }}
+QFrame[detail="true"] QLabel[chip="true"] {{ font-size: 12px; }}
 
 /* ---- OCR 영역 미리보기(분석 설정) ---- */
 #OcrPreview {{ background: {c["player_bg"]}; border-radius: 8px; }}

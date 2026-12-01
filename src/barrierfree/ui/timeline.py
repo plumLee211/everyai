@@ -25,7 +25,7 @@ from PyQt6.QtGui import (
     QPolygonF,
     QResizeEvent,
 )
-from PyQt6.QtWidgets import QLabel, QToolTip, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QToolTip, QVBoxLayout, QWidget
 
 from barrierfree.analysis.timeline_tracks import Span, Track, TrackId
 from barrierfree.models import ReviewStatus, Verdict
@@ -33,10 +33,14 @@ from barrierfree.ui import theme
 from barrierfree.ui.issue_model import format_time
 from barrierfree.ui.shapes import draw_verdict_shape
 
-CAPTION = (
-    "■ 문제 의심 ▲ 검수 필요 ○ 판단 불가 · 굵은 테두리 확정, 점선 기각 · 빗금 불확실·의심\n"
+LEGEND = "■ 문제 의심   ▲ 검수 필요   ○ 판단 불가"  # 늘 보이는 범례
+LEGEND_DETAIL = (  # [범례 자세히]를 눌러야 보이는 설명
+    "굵은 테두리 확정, 점선 기각 · 빗금 불확실·의심\n"
     "빈 곳은 말·글자가 없었다는 뜻이 아닙니다. 겹쳐도 내용이 같거나 전달된 것은 아닙니다."
 )
+CAPTION = f"{LEGEND} · {LEGEND_DETAIL}"
+LEGEND_MORE = "범례 자세히"
+LEGEND_LESS = "범례 접기"
 KEY_HELP = "막대를 누르거나, 초점을 둔 뒤 ←→(구간) ↑↓(트랙) 키로 원문을 보고 Enter로 이동합니다."
 _DESCRIPTION = (
     "음성 인식, 화면 글자, 자막, 검수 후보, 미분석 구간을 영상 시간 순으로 보여 줍니다. " + KEY_HELP
@@ -58,19 +62,25 @@ _MIN_TICK_PX = 56.0  # 12px의 "00:00"이 겹치지 않는 간격
 _MIN_STEP_S = 5  # 짧은 영상도 눈금이 촘촘해지지 않게
 _DETAIL_LINES = 6
 _TOOLTIP_LINES = 8
-_FILLS = {  # 낮은 채도. 막대에는 글을 넣지 않으므로 바탕과 구분되면 된다
-    TrackId.SPEECH: "#8EA3D4",
-    TrackId.SCREEN: "#7DAFA3",
-    TrackId.SUBTITLE: "#A99CCE",
-    TrackId.GAP: "#B4B9C3",
+LANE_BG = theme.COLORS["tile_bg"]
+# 막대는 줄 바탕(LANE_BG)과 3:1 이상 대비가 나게 여유를 두고 고른다(각 3.7:1 이상).
+# 막대 위 글자는 흰 바탕을 깔고 그리므로 글자 대비는 막대 색과 상관없다
+FILLS = {
+    TrackId.SPEECH: "#5F7BBE",
+    TrackId.SCREEN: "#4C8A75",
+    TrackId.SUBTITLE: "#8070B8",
+    TrackId.GAP: "#7A808A",
 }
 _MARK_FILLS = {
     Verdict.ERROR: "#F6C9C5",
     Verdict.REVIEW_REQUIRED: "#FBE3A3",
     Verdict.UNDETERMINED: "#E1E4EA",
 }
-_INK = "#30343B"
+_INK = "#30343B"  # 후보 막대의 외곽선. 채움이 옅어도 범위는 이 선(11:1 이상)으로 구분된다
 _FADED_INK = "#7A808A"
+_MARK_PEN = 1.5  # 미검토
+_CONFIRMED_PEN = 3.0  # 확정은 굵은 테두리
+_SELECTED_BAND = QColor(47, 91, 208, 30)  # 선택한 후보의 시간 범위(primary, 옅게)
 
 
 def _limited(lines: list[str], limit: int) -> str:
@@ -385,7 +395,7 @@ class _Canvas(QWidget):
                 track.label,
             )
             lane = QRectF(_LABEL_W, top + 2, self._scale_width(), height - 4)
-            painter.fillRect(lane, QColor(theme.COLORS["neutral_bg"]))
+            painter.fillRect(lane, QColor(LANE_BG))
             if self.duration_s > 0:
                 for span in track.spans:
                     if track.id is TrackId.CANDIDATE:
@@ -393,11 +403,34 @@ class _Canvas(QWidget):
                     else:
                         self._paint_span(painter, base, row, track.id, span)
             if track.status:
-                painter.setFont(self._font(base, 11))
+                painter.setFont(self._font(base, 12))
                 painter.setPen(text_color)
                 self._elided(painter, lane.adjusted(4, -2, -4, 2), track.status)
+        self._paint_selected_band(painter)
         painter.end()
         return layer
+
+    def selected_range(self) -> tuple[float, float] | None:
+        """선택한 후보의 시간 범위. 후보 트랙에서 찾는다."""
+        if self.selected is None:
+            return None
+        for track in self.tracks:
+            if track.id is TrackId.CANDIDATE:
+                for span in track.spans:
+                    if span.issue_id == self.selected:
+                        return span.start_s, span.end_s
+        return None
+
+    def _paint_selected_band(self, painter: QPainter) -> None:
+        """선택한 후보의 시간을 모든 트랙에 걸쳐 옅게 칠해, 같은 시간의 관측을 함께 보게 한다."""
+        chosen = self.selected_range()
+        if chosen is None or self.duration_s <= 0 or not self._tops:
+            return
+        left = self.x_for(chosen[0])
+        width = max(_MIN_MARK_W, self.x_for(chosen[1]) - left)
+        bottom = self._tops[-1] + self._row_height(self.tracks[-1])
+        painter.fillRect(QRectF(left, self._tops[0], width, bottom - self._tops[0]),
+                         _SELECTED_BAND)
 
     @staticmethod
     def _font(base: QFont, pixels: int) -> QFont:
@@ -431,7 +464,7 @@ class _Canvas(QWidget):
         self, painter: QPainter, base: QFont, row: int, track_id: TrackId, span: Span
     ) -> None:
         rect = self.span_rect(row, span)
-        color = QColor(_FILLS[track_id])
+        color = QColor(FILLS[track_id])
         if span.point:  # 한 순간은 마름모로 그려 길이가 있는 구간과 구분한다
             center = rect.center()
             half = min(_POINT_W, rect.height()) / 2
@@ -458,7 +491,7 @@ class _Canvas(QWidget):
             painter.drawRect(rect)
         label = self.bar_label(row, span)
         if label:
-            painter.setFont(self._font(base, 12 if rect.height() >= 18 else 11))
+            painter.setFont(self._font(base, 12))
             inner = rect.adjusted(4, -2, -3, 2)
             metrics = QFontMetricsF(painter.font())
             shown = metrics.elidedText(label, Qt.TextElideMode.ElideRight, inner.width())
@@ -475,7 +508,7 @@ class _Canvas(QWidget):
         rect = self.span_rect(row, span)
         dismissed = span.review is ReviewStatus.DISMISSED
         ink = QColor(_FADED_INK if dismissed else _INK)
-        pen = QPen(ink, 2.5 if span.review is ReviewStatus.CONFIRMED else 1)
+        pen = QPen(ink, _CONFIRMED_PEN if span.review is ReviewStatus.CONFIRMED else _MARK_PEN)
         if dismissed or span.overflow:
             pen.setStyle(Qt.PenStyle.DashLine if dismissed else Qt.PenStyle.DotLine)
         painter.setPen(pen)
@@ -487,7 +520,7 @@ class _Canvas(QWidget):
         text_left = box.right() + 4
         label = self.bar_label(row, span)
         if label:
-            painter.setFont(self._font(base, 12 if rect.height() >= 18 else 11))
+            painter.setFont(self._font(base, 12))
             painter.setPen(ink)
             self._elided(
                 painter,
@@ -509,9 +542,16 @@ class AnalysisTimeline(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.canvas = _Canvas()
-        self.caption_label = theme.role(QLabel(CAPTION), "caption")
+        self.legend_label = theme.role(QLabel(LEGEND), "caption")  # 짧아서 줄이지 않는다
+        self.legend_button = QPushButton(LEGEND_MORE)
+        theme.link(self.legend_button)
+        self.legend_button.setCheckable(True)
+        self.legend_button.setAccessibleName("범례 설명 펼치기")
+        # 설명은 마우스를 올려야 보이는 툴팁이 아니라 눌러서(키보드로도) 펼친다
+        self.caption_label = theme.role(QLabel(LEGEND_DETAIL), "caption")
         self.caption_label.setWordWrap(True)
         theme.shrinkable(self.caption_label)
+        self.caption_label.setHidden(True)
         # 누른 구간의 전체 글, 또는 시간축을 그대로 믿을 수 없는 이유
         self.detail_label = QLabel("")
         self.detail_label.setWordWrap(True)
@@ -526,17 +566,30 @@ class AnalysisTimeline(QWidget):
         self.canvas.setAccessibleName("분석 타임라인")
         self.canvas.setAccessibleDescription(_DESCRIPTION)
         self.canvas.setToolTipDuration(8000)
-        self.caption_label.setToolTip(KEY_HELP)
+        self.legend_label.setToolTip(KEY_HELP)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(2)
         layout.addWidget(self.canvas)
+        legend = QHBoxLayout()
+        legend.setContentsMargins(0, 0, 0, 0)
+        legend.setSpacing(8)
+        legend.addWidget(self.legend_label)
+        legend.addWidget(self.legend_button)
+        legend.addStretch(1)
+        layout.addLayout(legend)
         layout.addWidget(self.caption_label)
+        self.legend_button.toggled.connect(self._toggle_legend)
         layout.addWidget(self.detail_label)
         self.canvas.seek_requested.connect(self.seek_requested)
         self.canvas.issue_requested.connect(self.issue_requested)
         self.canvas.activity.connect(self.activity)
         self.canvas.picked.connect(self._show_picked)
+
+    def _toggle_legend(self, is_open: bool) -> None:
+        self.caption_label.setHidden(not is_open)
+        self.legend_button.setText(LEGEND_LESS if is_open else LEGEND_MORE)
+        self.legend_button.setAccessibleName("범례 설명 접기" if is_open else "범례 설명 펼치기")
 
     def set_content(self, tracks: list[Track], duration_s: float) -> None:
         """트랙을 바꾼다. 누른 구간의 글은 남긴다(검수 상태만 바뀌어도 다시 불린다)."""

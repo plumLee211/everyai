@@ -19,7 +19,7 @@ from barrierfree.models import (
     Verdict,
 )
 from barrierfree.ui import theme
-from barrierfree.ui.issue_model import ISSUE_ROLE, format_time
+from barrierfree.ui.issue_model import ISSUE_ROLE, format_time, value_comparison
 from barrierfree.ui.shapes import draw_verdict_shape
 
 CARD_HEIGHT = 56
@@ -94,31 +94,55 @@ class IssueCardDelegate(QStyledItemDelegate):
         left = number.right() + 6
         right = card.right() - _PAD
         # 첫 줄: 유형과 검수 상태
-        painter.setFont(_font(base, 11, bold=True))
+        painter.setFont(_font(base, 12, bold=True))
         status_width = _badge(
             painter, right, number.top() + 1, REVIEW_STATUS_LABELS[issue.review_status],
             _STATUS_TONES[issue.review_status],
         )
         painter.setFont(_font(base, 13, bold=True))
         title_width = max(0.0, right - status_width - 8 - left)
-        painter.setPen(_color("text"))
-        painter.drawText(
-            QRectF(left, number.top(), title_width, _NUMBER),
-            Qt.AlignmentFlag.AlignVCenter,
-            QFontMetricsF(painter.font()).elidedText(
-                ISSUE_KIND_LABELS[issue.kind], Qt.TextElideMode.ElideRight, title_width
-            ),
+        metrics = QFontMetricsF(painter.font())
+        title = metrics.elidedText(
+            ISSUE_KIND_LABELS[issue.kind], Qt.TextElideMode.ElideRight, title_width
         )
-        # 둘째 줄: 시간과 자동 판정(도형과 글자)
+        painter.setPen(_color("text"))
+        painter.drawText(QRectF(left, number.top(), title_width, _NUMBER),
+                         Qt.AlignmentFlag.AlignVCenter, title)
+        values = value_comparison(issue)
+        # 같은 유형·같은 시간의 후보를 상세를 열기 전에 구별하도록 탐지 값을 제목 옆에 둔다.
+        # 잘리면 상세의 비교 줄과 화면 읽기용 글에서 전체를 볼 수 있다
+        value_left = left + metrics.horizontalAdvance(title) + 8
+        value_room = left + title_width - value_left - 12
+        if values is not None and value_room > 24:
+            painter.setFont(_font(base, 13, bold=True))
+            shown = QFontMetricsF(painter.font()).elidedText(
+                values.short, Qt.TextElideMode.ElideRight, value_room
+            )
+            box = QRectF(value_left, number.top() + 1,
+                         QFontMetricsF(painter.font()).horizontalAdvance(shown) + 12, 19)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(_color("neutral_bg"))
+            painter.drawRoundedRect(box, 4, 4)
+            painter.setPen(_color("text"))
+            painter.drawText(box, Qt.AlignmentFlag.AlignCenter, shown)
+        # 둘째 줄: 시간, 값 종류, 자동 판정(도형과 글자)
         second = number.bottom() + 2
         times = f"{format_time(issue.start_s)}–{format_time(issue.end_s)}"
+        if values is not None and values.kind:
+            times += f"  ·  {values.kind}"
         painter.setFont(_font(base, 12))
         painter.setPen(_color("muted"))
+        tone = _VERDICT_TONES[issue.verdict]
+        # 판정(도형과 글자)이 잘리지 않게 그 폭을 먼저 잡고, 시간·값 종류를 남은 폭에 맞춘다
+        verdict_room = QFontMetricsF(painter.font()).horizontalAdvance(
+            VERDICT_LABELS[issue.verdict]) + 12 + 5 + 8
+        times = QFontMetricsF(painter.font()).elidedText(
+            times, Qt.TextElideMode.ElideRight, max(0.0, right - left - verdict_room)
+        )
         times_width = QFontMetricsF(painter.font()).horizontalAdvance(times)
         painter.drawText(
             QRectF(left, second, times_width + 2, 18), Qt.AlignmentFlag.AlignVCenter, times
         )
-        tone = _VERDICT_TONES[issue.verdict]
         mark = QRectF(left + times_width + 12, second + 5, 8, 8)
         draw_verdict_shape(painter, mark, issue.verdict, _color(f"{tone}_fg"))
         verdict_left = mark.right() + 5

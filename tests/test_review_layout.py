@@ -386,7 +386,9 @@ def test_the_timeline_sits_under_the_video_and_the_panel_uses_the_full_height(
     left = page.main_splitter.widget(0)
     assert left is not None and left.isAncestorOf(page.timeline)
     assert left.isAncestorOf(page.player)  # type: ignore[arg-type]
-    assert 320 <= page.tabs.width() <= 440
+    assert 320 <= page.tabs.width() <= 640
+    # 검수 쪽이 영상 쪽의 절반 남짓은 된다(기본 58:42, 너무 좁은 창은 최소 폭)
+    assert page.tabs.width() >= 0.38 * page.main_splitter.width() or page.tabs.width() == 320
     assert abs(page.tabs.height() - page.main_splitter.height()) <= 2
 
 
@@ -439,10 +441,11 @@ def test_the_materials_name_where_they_came_from(
 ) -> None:
     page = open_page(source=source)
     page.table_view.selectRow(0)
-    assert page.speech_title_label.text() == "음성 인식"
+    # 두 쪽 모두 인식한 결과이지 영상의 사실이 아니라는 것을 제목이 말한다
+    assert page.speech_title_label.text() == "음성 인식 결과(후보 근처)"
     assert page.compare_title_label.text() == title
     page.table_view.selectRow(1)
-    assert page.compare_title_label.text() == "화면 글자"
+    assert page.compare_title_label.text() == "화면 문자 인식 결과"
 
 
 def _finding(kind: IssueKind, source: IssueSource, **texts: str | None) -> Issue:
@@ -607,3 +610,59 @@ def test_the_unread_subtitle_notice_is_whole_and_keeps_the_review_buttons(
     qtbot.wait(20)
     shown = panel.editor.mapTo(viewport, QPoint(0, 0)).y()
     assert 0 <= shown and shown + panel.editor.height() <= viewport.height()
+
+
+def test_the_detail_compares_the_detected_value_as_recognition_results(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    screen = _issue(30, IssueSource.M2)
+    screen.evidence = {"unmatched": [
+        {"type": "ONLY", "kind": "MONEY", "value": "5000", "raw": "5,000원"},
+    ]}
+    page = open_page([screen])
+    page.table_view.selectRow(0)
+    qtbot.wait(20)
+    assert page.value_row.isVisible()
+    assert page.value_label.accessibleName() == (
+        "화면 문자 인식 · 금액 5,000원, 음성 인식 결과 해당 금액 미확인"
+    )
+    assert "<b>" not in page.value_label.accessibleName()
+    shown = " ".join(w.text() for w in page.detail_card.findChildren(QLabel) if w.isVisible())
+    assert "5,000원" in page.value_label.text() and "해당 금액 미확인" in page.value_label.text()
+    assert "찾지 못함" not in shown and "화면에 표시됨" not in shown
+    assert page.verdict_label.text().startswith("자동 판정") and "▲" in page.verdict_label.text()
+
+
+def test_a_candidate_without_a_stored_value_has_no_comparison_row(open_page: Open) -> None:
+    page = open_page()
+    page.table_view.selectRow(0)
+    assert not page.value_row.isVisible()
+
+
+def test_the_legend_details_open_with_a_button_not_a_hover(
+    open_page: Open, qtbot: QtBot
+) -> None:
+    timeline = open_page().timeline
+    assert timeline.legend_label.isVisible() and timeline.caption_label.isHidden()
+    timeline.legend_button.setFocus()
+    qtbot.keyClick(timeline.legend_button, Qt.Key.Key_Space)
+    assert timeline.caption_label.isVisible()
+    assert "뜻이 아닙니다" in timeline.caption_label.text()
+    assert timeline.legend_button.text() == "범례 접기"
+    timeline.legend_button.click()
+    assert timeline.caption_label.isHidden()
+
+
+def test_the_selected_candidate_time_is_banded_across_the_timeline(open_page: Open) -> None:
+    page = open_page()
+    assert page.timeline.canvas.selected_range() is None
+    page.table_view.selectRow(1)
+    assert page.timeline.canvas.selected_range() == (30.0, 34.0)
+
+
+def test_the_value_read_from_the_video_is_not_read_as_markup(open_page: Open) -> None:
+    screen = _issue(30, IssueSource.M2)
+    screen.evidence = {"unmatched": [{"type": "ONLY", "kind": "URL", "raw": "<b>a.kr</b>"}]}
+    page = open_page([screen])
+    page.table_view.selectRow(0)
+    assert "&lt;b&gt;a.kr&lt;/b&gt;" in page.value_label.text()
