@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -38,6 +38,10 @@ CANDIDATE_CAUTION = (
     "인식한 글자를 옮긴 것이라 틀린 글자가 있을 수 있습니다."
 )
 NARRATION_PREFIX = "화면 안내: "
+# 읽지 못한 블록의 시각은 알 수 없다. 어느 구간이 빠졌는지는 말하지 않는다
+PARTIAL_SUBTITLE_NOTICE = (
+    "자막 파일의 일부를 읽지 못한 분석입니다. 원본 자막 파일을 먼저 확인하세요."
+)
 _UNCERTAIN_BELOW = 0.5  # 이 값 미만이면 'AI 인식이 불확실'로 본다(D-07 미확정, 임시값)
 _NARRATION_KINDS = {
     IssueKind.SCREEN_ONLY_INFO,
@@ -154,10 +158,21 @@ def suggest(
     issue: Issue,
     source: SubtitleSource,
     speech: Sequence[SpeechSegment] | None = None,
+    *,
+    subtitle_partial: bool = False,
 ) -> Suggestion:
-    """후보 한 건의 제안. `speech`는 대조 자료의 받아쓰기이며 없으면 시간 측정을 생략한다."""
+    """후보 한 건의 제안. `speech`는 대조 자료의 받아쓰기이며 없으면 시간 측정을 생략한다.
+
+    `subtitle_partial`은 자막 파일의 일부를 읽지 못한 분석이다. 자막을 넣거나 고치라는 제안에만
+    원본 자막을 먼저 확인하라고 덧붙인다.
+    """
     result = _by_kind(issue, source, speech)
     if result.candidate is None or not is_uncertain(issue):
+        if subtitle_partial and result.kind in (
+            SuggestionKind.ADD_SUBTITLE,
+            SuggestionKind.FIX_SUBTITLE,
+        ):
+            return replace(result, guidance=f"{PARTIAL_SUBTITLE_NOTICE} {result.guidance}")
         return result
     # 문구를 낼 종류라도 인식이 불확실하면 내지 않는다. 근거는 그대로 보인다.
     return Suggestion(

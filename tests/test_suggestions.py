@@ -23,6 +23,7 @@ from barrierfree.analysis.suggestions import (
     unrecognized_seconds,
 )
 from barrierfree.config import AnalysisConfig
+from barrierfree.media.subtitles import load_subtitle_file
 from barrierfree.models import (
     Issue,
     IssueKind,
@@ -470,3 +471,92 @@ def test_a_missing_value_with_a_reversal_offers_no_subtitle_text() -> None:
     assert result.candidate is None and result.kind is SuggestionKind.CHECK_VALUES
     text = "\n".join(result.evidence)
     assert "부터" in text and "3만원" in text
+
+
+# ---------- 읽지 못한 자막 블록이 있는 분석 (ACC-11) ----------
+
+_PARTIAL_WORDS = ("자막 파일의 일부를 읽지 못한", "원본 자막 파일을 먼저 확인")
+
+
+def _has_partial_notice(guidance: str) -> bool:
+    return all(words in guidance for words in _PARTIAL_WORDS)
+
+
+def _broken_srt_findings(tmp_path: Path) -> tuple[list[Issue], list[SpeechSegment], int]:
+    """둘째 블록의 시각 표기가 틀린 SRT. 파일에는 있는 자막이 점검에서 빠진다."""
+    path = tmp_path / "broken.srt"
+    path.write_text(
+        "1\n00:00:01,000 --> 00:00:04,000\n첫 번째 안내 문장입니다\n\n"
+        "2\n00:00:20,000 -> 00:00:24,000\n신청은 주민센터에서 받습니다\n",
+        encoding="utf-8",
+    )
+    loaded = load_subtitle_file(path)
+    speech = [
+        _speech("첫 번째 안내 문장입니다", 1.0, 4.0),
+        _speech("신청은 주민센터에서 받습니다", 20.0, 24.0),
+    ]
+    return check_subtitles(speech, loaded.cues, CFG), speech, loaded.skipped_blocks
+
+
+def test_a_suggestion_to_add_a_subtitle_warns_when_blocks_were_not_read(tmp_path: Path) -> None:
+    [issue], speech, skipped = _broken_srt_findings(tmp_path)
+    assert skipped == 1 and issue.kind is IssueKind.SUBTITLE_MISSING
+
+    plain = suggest(issue, SubtitleSource.FILE, speech)
+    warned = suggest(issue, SubtitleSource.FILE, speech, subtitle_partial=True)
+
+    assert _has_partial_notice(warned.guidance)
+    assert warned.guidance.endswith(plain.guidance)  # 원래 안내는 남는다
+    # 제안의 종류, 근거, 문구 후보, 주의는 바뀌지 않는다
+    assert (warned.kind, warned.evidence, warned.candidate, warned.caution) == (
+        plain.kind, plain.evidence, plain.candidate, plain.caution
+    )
+    # 어느 구간을 읽지 못했는지는 알 수 없으므로 시각을 말하지 않는다
+    notice = warned.guidance.removesuffix(plain.guidance)
+    assert not any(ch.isdigit() for ch in notice)
+    assert not _has_partial_notice(plain.guidance)
+
+
+def test_a_suggestion_to_fix_a_subtitle_warns_when_blocks_were_not_read() -> None:
+    issue = _m1("접수는 3월 5일까지입니다", "접수 안내입니다")
+    warned = suggest(issue, SubtitleSource.FILE, subtitle_partial=True)
+    assert warned.kind is SuggestionKind.FIX_SUBTITLE and warned.candidate is not None
+    assert _has_partial_notice(warned.guidance)
+
+
+@pytest.mark.parametrize(
+    "issue",
+    [
+        _m1("접수는 3월 5일까지입니다", "접수는 3월 6일까지입니다"),  # 다른 값
+        _m1("신청은 가까운 주민센터에서 합니다", None, logprob=-2.0),  # 불확실
+        _screen("문의 02-123-4567", [_speech("안내 말씀 드립니다", 30, 34)]),  # 음성 안내
+    ],
+    ids=["values", "uncertain", "narration"],
+)
+def test_other_suggestions_do_not_mention_unread_blocks(issue: Issue) -> None:
+    assert suggest(issue, SubtitleSource.FILE, subtitle_partial=True) == suggest(
+        issue, SubtitleSource.FILE
+    )
+
+
+@pytest.mark.parametrize("partial", [True, False])
+def test_the_review_warns_only_for_an_analysis_with_unread_blocks(
+    repo: Repository, tmp_path: Path, partial: bool
+) -> None:
+    session = make_state(repo, _issues()).session_id
+    if partial:
+        repo.connection().execute(
+            "INSERT INTO analysis_note (session_id, code, source, message, created_at)"
+            " VALUES (?, 'SUBTITLE_PARTIAL', 'SUBTITLE', '1개 구간을 읽지 못했습니다.',"
+            " datetime('now'))",
+            (session,),
+        )
+        repo.connection().commit()
+    state = ReviewState(repo, session, data_dir=tmp_path / "data")
+    missing = state.issues[0]
+
+    assert _has_partial_notice(state.suggestion(missing.id).guidance) is partial
+    # 후보의 유형, 판정, 검수 상태는 그대로다
+    assert (missing.kind, missing.verdict, missing.review_status) == (
+        IssueKind.SUBTITLE_MISSING, Verdict.ERROR, ReviewStatus.UNREVIEWED
+    )

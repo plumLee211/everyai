@@ -238,7 +238,12 @@ class ReviewState:
         return self._edits
 
     def suggestion(self, issue_id: str) -> Suggestion:
-        return suggest(self.get(issue_id), self.session.subtitle_source, self._heard())
+        return suggest(
+            self.get(issue_id),
+            self.session.subtitle_source,
+            self._heard(),
+            subtitle_partial=any(n.code is NoteCode.SUBTITLE_PARTIAL for n in self.notes()),
+        )
 
     def suggestion_edit(self, issue_id: str) -> str | None:
         """사용자가 고친 문구. 고치지 않았으면 None."""

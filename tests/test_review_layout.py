@@ -571,3 +571,39 @@ def test_both_exports_are_in_one_menu(open_page: Open) -> None:
     assert menu is not None
     assert menu.actions() == [page.export_action, page.metrics_action]
     assert "CSV" in page.export_action.text() and "지표" in page.metrics_action.text()
+
+
+@pytest.mark.parametrize("size", [MENU_OPEN, SMALLEST, *COMMON])
+def test_the_unread_subtitle_notice_is_whole_and_keeps_the_review_buttons(
+    open_page: Open, qtbot: QtBot, size: tuple[int, int]
+) -> None:
+    note = AnalysisNote(
+        NoteCode.SUBTITLE_PARTIAL, NoteSource.SUBTITLE, "자막 파일에서 1개 구간을 읽지 못했습니다."
+    )
+    issue = _issue(10, text="접수는 가까운 주민센터에서 받습니다")
+    page = open_page([issue], size=size, notes=[note])
+    page.table_view.selectRow(0)
+    qtbot.wait(50)
+
+    label = page.suggestion_panel.guidance_label
+    assert "원본 자막 파일을 먼저 확인" in label.text()
+    assert label.isVisible()
+    assert label.height() >= label.heightForWidth(label.width())  # 줄이 잘리지 않는다
+    for button in (page.confirm_button, page.dismiss_button, page.reset_button):
+        assert _inside(page, button)
+    # 안내의 첫머리는 상세를 스크롤하지 않아도, 또는 스크롤하면 닿는다
+    bar = page.detail_scroll.verticalScrollBar()
+    assert bar is not None
+    top = label.mapTo(page.detail_scroll.widget(), QPoint(0, 0)).y()
+    assert top <= bar.maximum() + page.detail_scroll.viewport().height()
+    viewport = page.detail_scroll.viewport()
+    panel = page.suggestion_panel
+    if size in COMMON:  # 안내와 복사 버튼은 스크롤 없이 보인다
+        for widget in (label, panel.copy_button):
+            shown = widget.mapTo(viewport, QPoint(0, 0)).y()
+            assert 0 <= shown and shown + widget.height() <= viewport.height()
+    # 문구 후보에도 닿는다(ensureWidgetVisible은 커서 줄만 보이게 해서 직접 옮긴다)
+    bar.setValue(panel.editor.mapTo(page.detail_scroll.widget(), QPoint(0, 0)).y())
+    qtbot.wait(20)
+    shown = panel.editor.mapTo(viewport, QPoint(0, 0)).y()
+    assert 0 <= shown and shown + panel.editor.height() <= viewport.height()
