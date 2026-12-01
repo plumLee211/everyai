@@ -51,7 +51,9 @@ class SuggestionPanel(QFrame):
         self.editor.setAccessibleName("제안 문구")
         self.caution_label = theme.role(QLabel(""), "caption")
         self.error_label = QLabel("")
-        self.copy_button = QPushButton("복사")
+        # 무엇을 복사하는지 분명하도록 버튼은 편집 상자 바로 위, 문구 후보 제목 옆에 둔다
+        self.phrase_label = theme.role(QLabel(""), "caption")
+        self.copy_button = QPushButton("문구 복사")
         self.restore_button = QPushButton("되돌리기")
         self.restore_button.setToolTip("자동 후보 문구로 되돌립니다.")
         self.restore_button.setAccessibleName("자동 후보로 되돌리기")
@@ -65,18 +67,21 @@ class SuggestionPanel(QFrame):
                       self.caution_label, self.error_label):
             theme.shrinkable(label)  # 끊을 곳이 없는 긴 글이 패널을 넓히지 않게
 
-        head = QHBoxLayout()
-        head.setSpacing(6)
-        head.addWidget(self.title_label, 1)
-        head.addWidget(self.restore_button)
-        head.addWidget(self.copy_button)
+        theme.shrinkable(self.phrase_label)
+        phrase_head = QHBoxLayout()
+        phrase_head.setSpacing(6)
+        phrase_head.addWidget(self.phrase_label, 1)
+        phrase_head.addWidget(self.restore_button)
+        phrase_head.addWidget(self.copy_button)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 8, 12, 10)
         layout.setSpacing(4)
-        layout.addLayout(head)
-        # 저장 실패는 아래 글에 밀려 가려지지 않게 위에 둔다
-        for widget in (self.error_label, self.guidance_label, self.editor, self.caution_label,
-                       self.evidence_label):
+        layout.addWidget(self.title_label)
+        # 저장 실패는 아래 글에 밀려 가려지지 않게 위에 둔다. 안내(할 일)와 복사할 문구를 나눈다
+        for widget in (self.error_label, self.guidance_label):
+            layout.addWidget(widget)
+        layout.addLayout(phrase_head)
+        for widget in (self.editor, self.caution_label, self.evidence_label):
             layout.addWidget(widget)
 
         self._timer = QTimer(self)
@@ -114,7 +119,8 @@ class SuggestionPanel(QFrame):
         self.editor.setPlainText((edited if edited is not None else self._candidate)
                                  if has_text else "")
         self.editor.blockSignals(False)
-        for widget in (self.editor, self.copy_button, self.restore_button):
+        self.phrase_label.setText(f"{suggestion.kind} 문구 후보" if suggestion and has_text else "")
+        for widget in (self.phrase_label, self.editor, self.copy_button, self.restore_button):
             widget.setHidden(not has_text)
         for label in (self.guidance_label, self.evidence_label, self.caution_label,
                       self.error_label):

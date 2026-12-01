@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from html import escape
 from pathlib import Path
 from typing import Protocol
 
@@ -64,7 +65,13 @@ from barrierfree.ui import theme
 from barrierfree.ui.compare_view import CompareView
 from barrierfree.ui.dialogs import Dialogs
 from barrierfree.ui.issue_card import CARD_HEIGHT, IssueCardDelegate
-from barrierfree.ui.issue_model import ISSUE_ID_ROLE, IssueTableModel, format_time
+from barrierfree.ui.issue_model import (
+    ISSUE_ID_ROLE,
+    IssueTableModel,
+    ValueComparison,
+    format_time,
+    value_comparison,
+)
 from barrierfree.ui.limits import LIMITS_TEXT, LIMITS_TITLE
 from barrierfree.ui.notice_bar import NoticeBar
 from barrierfree.ui.suggestion_panel import SuggestionPanel
@@ -72,8 +79,9 @@ from barrierfree.ui.timeline import AnalysisTimeline
 
 _CARD_COLUMN = 2  # 모델의 '내용' 열을 카드로 그린다
 _PANEL_MIN_WIDTH = 320
-_PANEL_PREFERRED = (360, 440)  # 처음 폭의 범위. 사용자는 경계를 끌어 바꿀 수 있다
-_PANEL_SHARE = 0.32
+_PANEL_PREFERRED = (360, 640)  # 처음 폭의 범위. 사용자는 경계를 끌어 바꿀 수 있다
+# 영상은 근거를 확인하는 수단이고 주된 일은 결과를 읽고 판단하는 것이라 검수 쪽에 42%를 준다
+_PANEL_SHARE = 0.42
 _MAIN_MIN_HEIGHT = 450  # 영상·타임라인과 후보 패널. 상세가 들어가도 확정·기각이 보이는 높이
 _VIDEO_MIN_HEIGHT = 200
 _LIST_ROWS = 3  # 선택했을 때도 목록에 보일 후보 수
@@ -92,11 +100,18 @@ _TRACK_SOURCES = {
     TrackId.SUBTITLE: NoteSource.SUBTITLE,
 }
 
+_VERDICT_MARKS = {  # 목록·타임라인의 도형과 같은 모양을 글자로 쓴다
+    Verdict.ERROR: "■",
+    Verdict.REVIEW_REQUIRED: "▲",
+    Verdict.UNDETERMINED: "○",
+}
 _STATUS_TONES = {
     ReviewStatus.UNREVIEWED: "warn",
     ReviewStatus.CONFIRMED: "info",  # '확정한 문제'가 정상·성공으로 읽히지 않게 초록을 쓰지 않는다
     ReviewStatus.DISMISSED: "neutral",
 }
+SPEECH_TITLE = "음성 인식 결과(후보 근처)"
+SCREEN_TITLE = "화면 문자 인식 결과"
 NO_SELECTION = "후보를 선택하면 상세 내용이 표시됩니다."
 NO_MATCH = "조건에 해당하는 항목이 없습니다."
 NO_CANDIDATES = (
@@ -259,11 +274,14 @@ class ReviewPage(QWidget):
         self.kind_label = QLabel("")
         self.span_label = QLabel("")
         self.reason_label = QLabel("")
-        self.speech_title_label = QLabel("음성 인식")
+        self.speech_title_label = QLabel(SPEECH_TITLE)
         self.speech_label = QLabel("")
         self.compare_title_label = QLabel("자막")
         self.compare_label = QLabel("")
         self.verdict_label = QLabel("")
+        # 탐지 값의 비교. 두 쪽 모두 인식 결과이므로 제목에 그 사실을 적는다
+        self.value_row = QFrame()
+        self.value_label = QLabel("")
         self.confidence_label = QLabel("")
         self.status_label = QLabel("")
         self.confirm_button = QPushButton("확정")
@@ -273,12 +291,11 @@ class ReviewPage(QWidget):
                       self.confidence_label):
             label.setWordWrap(True)
 
-        self.video_name_label.setStyleSheet("font-weight: 600;")
-        self.total_label.setStyleSheet("font-weight: 700; font-size: 14px;")
-        for label, tone in ((self.unreviewed_label, "warn"), (self.confirmed_label, "info"),
-                            (self.dismissed_label, "neutral")):
-            label.setProperty("chip", True)
-            label.setProperty("tone", tone)
+        self.video_name_label.setStyleSheet("font-size: 18px; font-weight: 700;")  # 화면 제목
+        theme.role(self.total_label, "section")  # 영역 제목
+        # 진행 건수는 보조 글자로 둔다. 색 칩은 상세의 검수 상태 하나만 남긴다
+        for label in (self.unreviewed_label, self.confirmed_label, self.dismissed_label):
+            theme.role(label, "caption")
         theme.role(self.verdict_summary_label, "caption")
         self.status_label.setProperty("chip", True)
         self.status_label.setProperty("tone", "neutral")
@@ -286,7 +303,12 @@ class ReviewPage(QWidget):
         theme.role(self.confidence_label, "caption")
         theme.role(self.kind_label, "section")
         theme.role(self.span_label, "muted")
-        theme.role(self.source_warning_label, "caption")
+        # 해석에 영향을 주는 입력 자료의 이상은 일반 안내와 떨어진 경고 띠에 둔다
+        self.source_warning_banner = theme.banner("warn")
+        self.source_warning_banner.layout().setContentsMargins(14, 8, 14, 8)
+        self.source_warning_banner.layout().addWidget(self.source_warning_label)
+        self.source_warning_label.setStyleSheet("font-weight: 600;")
+        self.source_warning_banner.setHidden(True)
         for title in (self.speech_title_label, self.compare_title_label):
             theme.role(title, "caption")
         theme.primary(self.confirm_button)
@@ -339,6 +361,7 @@ class ReviewPage(QWidget):
         layout.addLayout(self._build_header())
         layout.addLayout(self._build_progress())
         self._build_summary()
+        layout.addWidget(self.source_warning_banner)
         layout.addWidget(self.notices)
         layout.addWidget(self._build_main(), 1)
 
@@ -378,10 +401,7 @@ class ReviewPage(QWidget):
             row.addWidget(label)
         theme.compact(self.summary_button)
         row.addWidget(self.summary_button)
-        row.addSpacing(6)
-        # 요약을 접어도 해석에 영향을 주는 입력 자료의 이상은 여기에 보인다
-        row.addWidget(self.source_warning_label, 100)
-        row.addStretch(1)  # 안내가 없을 때 앞의 칩과 버튼이 늘어나지 않게 한다
+        row.addStretch(1)  # 앞의 글자와 버튼이 늘어나지 않게 한다
         for widget in (self.unreviewed_label, self.confirmed_label, self.dismissed_label,
                        self.summary_button):
             fixed = widget.sizePolicy()
@@ -521,6 +541,7 @@ class ReviewPage(QWidget):
         inner_layout.setContentsMargins(0, 4, 4, 0)
         inner_layout.setSpacing(8)
         inner_layout.addWidget(self.confidence_label)
+        inner_layout.addWidget(self._build_value_row())
         inner_layout.addWidget(self.reason_label)
         self._material_boxes: dict[QLabel, QFrame] = {}
         for kind, title, text in (
@@ -561,6 +582,42 @@ class ReviewPage(QWidget):
         body_layout.addLayout(actions)
         outer.addWidget(self.detail_body, 1)
         return detail
+
+    def _build_value_row(self) -> QWidget:
+        # 한 라벨에 담아 좁은 창에서는 줄을 바꿔 다 보이고, 넓은 창에서는 한 줄로 끝난다
+        self.value_row.setProperty("compare", "speech")
+        column = QVBoxLayout(self.value_row)
+        column.setContentsMargins(10, 5, 10, 6)
+        self.value_label.setWordWrap(True)
+        self.value_label.setTextFormat(Qt.TextFormat.RichText)  # 영상에서 읽은 글자는 escape한다
+        theme.shrinkable(self.value_label)
+        column.addWidget(self.value_label)
+        self.value_row.setHidden(True)
+        return self.value_row
+
+    def _show_values(self, values: ValueComparison | None) -> None:
+        self.value_row.setHidden(values is None)
+        if values is None:
+            self.value_label.setText("")
+            self.value_label.setAccessibleName("")
+            return
+        kind = f" · {values.kind}" if values.kind else ""
+        more = f" 외 {values.more}건" if values.more else ""
+        muted = theme.COLORS["muted"]
+
+        def caption(text: str) -> str:
+            return f'<span style="color:{muted}; font-size:12px;">{escape(text)}</span>'
+
+        self.value_label.setText(
+            f"{caption(values.source_title + kind)}&nbsp; "
+            f'<span style="font-size:16px; font-weight:700;">{escape(values.value)}</span>'
+            f"{escape(more)} &nbsp;&nbsp;↔&nbsp;&nbsp; "
+            f"{caption(values.target_title)}&nbsp; {escape(values.target_text)}"
+        )
+        self.value_label.setAccessibleName(
+            f"{values.source_title}{kind} {values.value}{more}, "
+            f"{values.target_title} {values.target_text}"
+        )
 
     # ----- 접고 펼치기 -----
 
@@ -673,6 +730,7 @@ class ReviewPage(QWidget):
         problems = " / ".join(warning for _, warning in states if warning)
         self.source_warning_label.setText(f"입력 자료 주의 — {problems}" if problems else "")
         self.source_warning_label.setHidden(not problems)
+        self.source_warning_banner.setHidden(not problems)
 
     def _open_issue_from_timeline(self, issue_id: str) -> None:
         if self._state is None:
@@ -788,6 +846,7 @@ class ReviewPage(QWidget):
                           self.compare_label, self.verdict_label, self.confidence_label,
                           self.status_label):
                 label.setText("")
+            self._show_values(None)
             self.confidence_label.setHidden(True)
             return
         bar = self.detail_scroll.verticalScrollBar()
@@ -797,12 +856,12 @@ class ReviewPage(QWidget):
         screen = issue.source is not IssueSource.M1
         self.kind_label.setText(ISSUE_KIND_LABELS[issue.kind])
         self.span_label.setText(f"{format_time(issue.start_s)} ~ {format_time(issue.end_s)}")
-        self.reason_label.setText(f"탐지 사유\n{issue.reason}")
+        self.reason_label.setText(f"탐지 사유: {issue.reason}")
         source = self._state.session.subtitle_source if self._state is not None else None
         subtitle = {SubtitleSource.FILE: "자막 파일", SubtitleSource.OCR: "추출한 자막"}
-        self.compare_title_label.setText(
-            "화면 글자" if screen else subtitle.get(source, "자막") if source else "자막"
-        )
+        subtitle_title = subtitle.get(source, "자막") if source else "자막"
+        self.compare_title_label.setText(SCREEN_TITLE if screen else subtitle_title)
+        self._show_values(value_comparison(issue, subtitle_title))
         self.speech_label.setText(issue.speech_text or _NO_SPEECH_NEARBY)
         self.compare_label.setText(
             issue.comparison_text or (_NO_SCREEN_TEXT if screen else _NO_SUBTITLE_FOUND)
@@ -811,7 +870,11 @@ class ReviewPage(QWidget):
         self._material_boxes[self.compare_label].setHidden(
             issue.source is IssueSource.M2_SCREEN_DEPENDENT and not issue.comparison_text
         )
-        self.verdict_label.setText(f"자동 판정: {VERDICT_LABELS[issue.verdict]}")
+        self.verdict_label.setText(
+            f"자동 판정  {_VERDICT_MARKS[issue.verdict]} {VERDICT_LABELS[issue.verdict]}"
+        )
+        # 도형 글자를 소리로 읽지 않게 화면 읽기용 이름에는 판정 글만 둔다
+        self.verdict_label.setAccessibleName(f"자동 판정 {VERDICT_LABELS[issue.verdict]}")
         uncertainty = uncertainty_text(issue)
         self.confidence_label.setText(uncertainty)
         self.confidence_label.setHidden(not uncertainty)
