@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>영상의 틈 — 게시 전에 영상의 음성, 화면 글자, 자막을 맞춰 보는 도구</title>
+<meta name="description" content="공공기관 안내 영상을 게시하기 전에 음성, 화면 글자, 자막이 서로 다르게 전달하는 곳을 후보로 추려 주는 데스크톱 검수 보조 도구입니다.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --navy:#1b2537; --blue:#2f5bd0; --blue-deep:#274cb0;
+  --bg:#f1f3f6; --white:#fff; --ink:#1d2433; --muted:#5f6677; --rule:#d9dee8;
+  --voice:#5f7bbe; --screen:#4c8a75; --caption:#8070b8; --danger:#b83a3a;
+  --hit:#1d5a40; --miss:#8a5a00;
+  --wide:70rem;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--white);color:var(--ink);
+  font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,sans-serif;
+  font-size:1.0625rem;line-height:1.75;-webkit-text-size-adjust:100%;
+  word-break:keep-all;overflow-wrap:break-word}
+a{color:var(--blue-deep)}
+a:focus-visible,button:focus-visible,summary:focus-visible,.zoom:focus-visible,.scroll:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:3px}
+.skip{position:absolute;left:-999px;top:0;background:var(--navy);color:#fff;padding:.6rem 1rem;z-index:10}
+.skip:focus{left:0}
+.wrap{max-width:var(--wide);margin:0 auto;padding:0 clamp(1.1rem,4vw,2.5rem)}
+h1,h2,h3{margin:0;line-height:1.28;letter-spacing:-.025em;color:var(--navy)}
+h1{font-size:clamp(2.1rem,5.4vw,3.5rem);font-weight:800;line-height:1.2}
+h2{font-size:clamp(1.55rem,3.2vw,2.25rem);font-weight:750}
+h3{font-size:1.2rem;font-weight:700}
+p{margin:0 0 1rem}
+.measure{max-width:38rem}
+.muted{color:var(--muted)}
+section{padding:clamp(2.6rem,5.5vw,4.75rem) 0}
+.sect-head{margin-bottom:clamp(1.25rem,3vw,2rem)}
+.sect-head p{margin:1rem 0 0;color:var(--muted);max-width:38rem}
+
+/* 머리 */
+header.top{background:var(--white);border-bottom:1px solid var(--rule)}
+header.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:.5rem 1.5rem;flex-wrap:wrap;padding-top:.9rem;padding-bottom:.9rem}
+.brand{font-weight:800;color:var(--blue);font-size:1.2rem;letter-spacing:-.02em}
+nav ul{display:flex;gap:1.5rem;list-style:none;margin:0;padding:0;flex-wrap:wrap}
+nav a{color:var(--muted);text-decoration:none;font-size:.95rem}
+nav a:hover{color:var(--ink);text-decoration:underline}
+
+/* 히어로 */
+.hero{background:var(--bg);padding:clamp(3rem,7vw,5.5rem) 0}
+.hero-grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
+.kicker{font-size:.95rem;color:var(--muted);margin-bottom:1.1rem}
+.hero h1 span{display:block}
+.lede{font-size:1.15rem;color:var(--muted);margin:1.5rem 0 0;max-width:33rem}
+.hero-facts{display:flex;flex-wrap:wrap;gap:.35rem 1rem;list-style:none;margin:1rem 0 0;padding:0;color:var(--muted);font-size:.9rem}
+.hero-facts li{display:flex;align-items:center;gap:.4rem}
+.hero-facts li::before{content:"";width:.35rem;height:.35rem;border-radius:50%;background:var(--blue)}
+.cta{display:flex;gap:.8rem;flex-wrap:wrap;margin-top:2rem}
+.btn{display:inline-block;background:var(--blue);color:#fff;text-decoration:none;border:0;border-radius:6px;
+  padding:.8rem 1.4rem;font:inherit;font-weight:700;line-height:1.4;cursor:pointer}
+.btn:hover{background:var(--blue-deep)}
+.btn[disabled]{background:#a9bbe8;cursor:default}
+.btn.ghost{background:transparent;color:var(--blue-deep);box-shadow:inset 0 0 0 2px var(--blue)}
+.btn.ghost:hover{background:#e3e9fa}
+
+.compare{background:var(--white);border:1px solid var(--rule);border-radius:10px;overflow:hidden}
+.compare img{border:0;border-radius:0}
+.compare .compare-data{margin:0;max-width:none;padding:clamp(.8rem,2.2vw,1.3rem);color:var(--ink)}
+.compare-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.15rem .65rem;margin:0 0 .65rem;color:var(--muted);font-size:.85rem}
+.compare-meta strong{color:var(--danger);font-weight:700}
+.compare dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:0}
+.compare dt{font-size:.9rem;color:var(--muted);display:flex;align-items:center;gap:.4rem}
+.compare dt i{width:.7rem;height:.7rem;border-radius:2px;display:inline-block;flex:none}
+.compare dd{margin:.2rem 0 0;font-size:clamp(1rem,2vw,1.45rem);white-space:nowrap;font-weight:800;letter-spacing:-.02em;line-height:1.3}
+.compare .voice i{background:var(--voice)} .compare .screen i{background:var(--screen)} .compare .caption i{background:var(--caption)}
+.compare .voice dd{color:var(--danger)}
+.compare-impact{margin:.8rem 0 0;padding-top:.7rem;border-top:1px solid var(--rule);color:var(--muted);font-size:.9rem}
+/* 그림 */
+figure{margin:0}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:8px;background:var(--white)}
+figcaption{font-size:.92rem;color:var(--muted);margin-top:.7rem;line-height:1.65;max-width:42rem}
+.zoom{display:block}
+
+/* 시연과 사용 흐름 */
+.case{background:var(--white)}
+.flow{background:var(--bg)}
+.flow ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(1.1rem,4vw,3rem)}
+.flow li{border-top:2px solid var(--blue);padding-top:.9rem}
+.flow h3{margin-bottom:.4rem}
+.flow p{color:var(--muted);margin:0}
+
+/* 기능 */
+.features-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.1rem}
+.feature{min-width:0;border:1px solid var(--rule);border-radius:10px;padding:clamp(1rem,2.6vw,1.6rem)}
+.feature.wide{grid-column:1 / -1}
+.feature p{color:var(--muted);margin:.5rem 0 1rem}
+.feature.gap{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:center;gap:1.25rem}
+.feature.gap p{margin-bottom:0}
+
+/* 검증 결과 */
+.findings{background:var(--bg)}
+.study{background:var(--white);border:1px solid var(--rule);border-radius:10px;padding:clamp(1rem,3vw,1.8rem);margin-bottom:1.8rem}
+.study h3{margin-bottom:1rem}
+.study-bar{display:grid;grid-template-columns:2fr 2fr 1fr;border-radius:6px;overflow:hidden;color:#fff;font-weight:700;text-align:center}
+.study-bar span,.study-key dt::before{background:var(--key)}
+.study-bar span{padding:.25rem 0}
+.study-key{display:grid;grid-template-columns:2fr 2fr 1fr;gap:.8rem 1.15rem;margin:.85rem 0 0}
+.study-key dt{display:flex;align-items:center;gap:.45rem;font-weight:700}
+.study-key dt::before{content:"";width:.58rem;height:.58rem;border-radius:50%;flex:none}
+.study-key dd{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
+.tally-hit{--key:#276b54}
+.tally-miss{--key:#a33335}
+.tally-out{--key:#54617a}
+.study .footnote{margin:.85rem 0 0;color:var(--muted);font-size:.92rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.98rem;line-height:1.65;min-width:38rem}
+caption{text-align:left;font-weight:700;padding:0 0 .8rem;color:var(--navy)}
+th,td{text-align:left;vertical-align:top;padding:.9rem 1rem .9rem 0;border-top:1px solid var(--rule)}
+thead th{white-space:nowrap;font-size:.9rem;color:var(--muted);font-weight:600;border-top:0;border-bottom:2px solid var(--navy)}
+tbody th{white-space:nowrap;font-weight:700}
+.limits{margin-top:1.65rem;max-width:48rem}
+.limits ul{margin:.6rem 0 0;padding-left:1.2rem}
+.limits li{margin:.3rem 0;color:var(--muted)}
+
+/* 다운로드 */
+.download{background:var(--white)}
+.requirements{margin:1.6rem 0 1.25rem;border-block:1px solid var(--rule);padding:1.25rem 0}
+.requirements h3 small{margin-left:.45rem;color:var(--muted);font-size:.8rem;font-weight:500}
+.requirements .spec-quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem;margin:.9rem 0}
+.requirements .spec-quick>div{display:block;background:var(--bg);border-radius:8px;padding:.65rem clamp(.65rem,2.5vw,1rem)}
+.requirements .spec-quick dt{font-size:.85rem;color:var(--muted);font-weight:600}
+.requirements .spec-quick dd{color:var(--navy);font-size:clamp(1.1rem,2.5vw,1.5rem);font-weight:750;line-height:1.35;margin-top:.2rem}
+.requirements details{margin-top:.85rem}
+.requirements summary{width:fit-content;cursor:pointer;color:var(--blue-deep);font-weight:650;font-size:.92rem}
+.requirements-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.2rem 2.5rem;margin-top:1.15rem}
+.requirements h4{margin:0 0 .45rem;color:var(--navy);font-size:1rem}
+.requirements .platform-heading{margin-top:1rem}
+.requirements p,.requirements dl{margin:0;color:var(--muted);font-size:.94rem}
+.requirements dl>div{display:grid;grid-template-columns:6.2rem minmax(0,1fr);gap:.3rem .7rem;padding:.3rem 0}
+.requirements dt{font-weight:700;color:var(--ink)}
+.requirements dd{margin:0}
+.requirements .spec-note{margin-top:.55rem;font-size:.88rem}
+.dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(1.5rem,4vw,3.5rem);margin-top:1.8rem}
+.os{border-top:3px solid var(--navy);padding-top:1.2rem}
+.os.is-mine{border-top-color:var(--blue)}
+.os h3{display:flex;align-items:flex-end;gap:.6rem;flex-wrap:wrap}
+.os small{color:var(--muted);font-weight:400;font-size:.9rem}
+.files{list-style:none;margin:.9rem 0 1.1rem;padding:0;font-size:.95rem}
+.files li{display:flex;justify-content:space-between;gap:1rem;border-top:1px solid var(--rule);padding:.4rem 0}
+.files li:first-child{border-top:0}
+.files a{min-width:0;overflow-wrap:anywhere}
+.files span{color:var(--muted);white-space:nowrap}
+.os ol{padding-left:1.2rem;margin:1rem 0 0;font-size:.96rem;line-height:1.7}
+code,pre{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:.92em}
+pre{background:var(--navy);color:#e6ecfb;padding:.8rem 1rem;border-radius:6px;overflow-x:auto;margin:.5rem 0;line-height:1.55}
+.copy{margin-top:.2rem;font-size:.85rem;padding:.3rem .8rem}
+.state{font-size:.95rem;color:var(--muted);margin:.4rem 0 0}
+.state.err{color:var(--miss)}
+.notice{background:#fbf0d4;color:#5b3b05;border-radius:6px;padding:.6rem .9rem;font-size:.95rem;margin:1.2rem 0 .6rem}
+
+footer{padding:1.5rem 0 2rem;border-top:1px solid var(--rule);font-size:.92rem;color:var(--muted)}
+footer p{max-width:40rem}
+
+@media (max-width:52rem){
+  .hero-grid,.dl{grid-template-columns:minmax(0,1fr)}
+}
+@media (max-width:40rem){
+  .features-grid,.feature.gap,.flow ol,.study-key{grid-template-columns:minmax(0,1fr)}
+  .requirements-grid{grid-template-columns:minmax(0,1fr)}
+  .hero-grid .cta{margin-top:1.25rem}
+  .scroll{overflow:visible}
+  table{min-width:0}
+  thead{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0)}
+  table,tbody,tr,th,td,caption{display:block}
+  tr{border-top:1px solid var(--rule);padding:.9rem 0}
+  th,td{border:0;padding:0}
+  tbody th{display:block;margin-bottom:.15rem}
+  tbody td:nth-of-type(1),tbody td:nth-of-type(2){display:inline-block;margin-right:.8rem;color:var(--muted);font-size:.92rem}
+  tbody td:nth-of-type(1)::before{content:"자막 파일 "}
+  tbody td:nth-of-type(2)::before{content:"검수 후보 "}
+  tbody td:nth-of-type(3){margin-top:.4rem}
+  .zoom{overflow-x:auto}
+  .zoom img{min-width:40rem}
+}
+@media (max-width:30rem){
+  .compare dt{font-size:.78rem;gap:.25rem}
+  .compare dt i{width:.45rem;height:.45rem}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body data-repo="__REPO__">
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="top">
+  <div class="wrap">
+    <span class="brand">영상의 틈</span>
+    <nav aria-label="페이지 안내">
+      <ul>
+        <li><a href="#demo">제품 화면</a></li>
+        <li><a href="#features">주요 기능</a></li>
+        <li><a href="#findings">검증 결과</a></li>
+        <li><a href="#download">내려받기</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+<section class="hero" aria-labelledby="h-hero">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="kicker">Video Teum · 공공 영상 정보 접근성</p>
+      <h1 id="h-hero"><span>같은 영상,</span><span>같은 정보가</span><span>전달되고 있나요?</span></h1>
+      <p class="lede">영상의 틈은 공공기관이 안내 영상을 게시하기 전에 음성·화면 글자·자막 사이의 정보 누락과 불일치가 의심되는 구간을 찾도록 돕는 검수 보조 도구입니다.</p>
+      <ul class="hero-facts" aria-label="제품 특성" role="list">
+        <li>Windows · macOS</li>
+        <li>기기 내 분석</li>
+        <li>사용자 최종 검수</li>
+      </ul>
+      <div class="cta">
+        <a class="btn" href="#download">설치 파일 내려받기</a>
+        <a class="btn ghost" href="#demo">제품 화면 보기</a>
+      </div>
+    </div>
+
+    <figure class="compare">
+      <img src="images/00-hero-frame.png" width="1200" height="676"
+        alt="가상 교육 안내 영상의 28초 장면. 화면에 수강료 15,000원, 자막에 수강료는 15,000원이라고 나온다.">
+      <figcaption class="compare-data">
+        <p class="compare-meta"><span>시연 영상 00:26~00:31</span><strong>주요 정보 불일치 의심</strong></p>
+        <dl>
+          <div class="voice"><dt><i aria-hidden="true"></i>음성 인식</dt><dd>5만 원</dd></div>
+          <div class="screen"><dt><i aria-hidden="true"></i>화면 글자</dt><dd>15,000원</dd></div>
+          <div class="caption"><dt><i aria-hidden="true"></i>자막</dt><dd>15,000원</dd></div>
+        </dl>
+        <p class="compare-impact">음성에 의존하는 사람과 화면 글자나 자막을 보는 사람이 서로 다른 수강료를 안내받을 수 있습니다.</p>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="case" id="demo" aria-labelledby="h-case">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="h-case">문제 구간으로 바로 이동</h2>
+      <p>후보를 누르면 영상이 해당 구간으로 이동합니다. 플레이어 옆에서 수강료가 어디에서 다르게 전달됐는지 확인할 수 있습니다.</p>
+    </div>
+    <figure>
+      <div class="zoom" role="region" tabindex="0" aria-label="검수 화면 캡처">
+        <img loading="lazy" src="images/04-review-value-mismatch.png" width="2880" height="1528"
+          alt="실제 검수 화면. 왼쪽에 수강료 영상과 타임라인, 오른쪽에 검수 후보와 상세가 있다. 선택한 00:26~00:31 후보에 음성 인식 5만 원과 자막 15000원이 비교돼 있다.">
+      </div>
+      <figcaption><a href="images/04-review-value-mismatch.png" target="_blank" rel="noopener">검수 화면 크게 보기(새 탭)</a></figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="flow" id="flow" aria-labelledby="h-flow">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="h-flow">정보 누락과 불일치 탐지</h2>
+      <p>영상과 분석 데이터는 이 컴퓨터 안에서 처리합니다.</p>
+    </div>
+    <ol>
+      <li><h3>발견</h3><p>음성·화면 글자·자막을 같은 시간끼리 대조해 검수 후보를 찾습니다.</p></li>
+      <li><h3>검수</h3><p>영상과 후보의 비교 근거를 보고 문제를 확정하거나 기각합니다.</p></li>
+      <li><h3>개선</h3><p>검수 결과를 CSV로 내보내 제작 담당자에게 수정할 곳을 전달합니다.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section id="features" aria-labelledby="h-feat">
+  <div class="wrap">
+    <div class="sect-head"><h2 id="h-feat">주요 기능</h2></div>
+    <div class="features-grid">
+      <article class="feature wide">
+        <h3>멀티트랙 분석 타임라인</h3>
+        <p>음성·화면 글자·자막과 검수 후보를 같은 시간축에서 보고, 필요한 구간으로 이동합니다.</p>
+        <figure><div class="zoom" role="region" tabindex="0" aria-label="타임라인 캡처">
+          <img loading="lazy" src="images/09-timeline.png" width="1573" height="420"
+            alt="음성 인식, 화면 글자, 자막 파일, 검수 후보 트랙이 같은 시간축에 놓인 실제 타임라인.">
+        </div></figure>
+      </article>
+      <article class="feature">
+        <h3>정보 비교 및 수정 제안</h3>
+        <p>서로 다른 값과 근거를 먼저 보고, 원본에서 확인할 내용을 안내받습니다.</p>
+        <figure><img loading="lazy" src="images/08-detail-mismatch.png" width="1159" height="812"
+          alt="후보 상세에서 음성 인식 금액 5만 원과 자막의 15000원을 나란히 비교하고, 원본 확인을 안내한다."></figure>
+      </article>
+      <article class="feature">
+        <h3>시간대별 원문 대조</h3>
+        <p>후보가 없는 구간도 음성 인식 결과, 화면 글자, 자막을 한자리에서 볼 수 있습니다.</p>
+        <figure><img loading="lazy" src="images/10-compare-rows.png" width="1159" height="478"
+          alt="00:07~00:16 구간의 대조 보기. 음성 인식 결과, 화면에서 읽은 글자, 자막이 위에서부터 차례로 나온다."></figure>
+      </article>
+      <article class="feature wide gap">
+        <div>
+          <h3>미분석 구간 및 불확실성 안내</h3>
+          <p>비교할 음성이 없거나 글자 인식이 불확실한 곳을 따로 표시합니다.</p>
+        </div>
+        <figure><img loading="lazy" src="images/12-no-speech-detail.png" width="1159" height="551"
+          alt="비교할 음성이 없어 화면의 날짜가 음성으로 전달되는지 확인하지 못했다는 후보 상세. 자동 판정은 판단 불가다."></figure>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="findings" id="findings" aria-labelledby="h-findings">
+  <div class="wrap">
+    <div class="sect-head">
+      <h2 id="h-findings">검증 결과 및 한계</h2>
+      <p>자체 제작한 교육·행사 안내 영상에 자막 제공 여부와 오디오 조건을 달리해 6개 조건으로 분석했습니다.</p>
+    </div>
+    <div class="study">
+      <h3>교육 안내 영상에 의도적으로 넣은 오류 5곳</h3>
+      <div class="study-bar" aria-hidden="true">
+        <span class="tally-hit">2</span><span class="tally-miss">2</span><span class="tally-out">1</span>
+      </div>
+      <dl class="study-key">
+        <div class="tally-hit"><dt>후보로 표시 2곳</dt><dd>수강료 불일치, 장소의 음성 미전달</dd></div>
+        <div class="tally-miss"><dt>미탐 2곳</dt><dd>자막과 화면의 조건어 반전 각 1곳</dd></div>
+        <div class="tally-out"><dt>점검 범위 밖 1곳</dt><dd>화면에만 시간 정보 누락</dd></div>
+      </dl>
+      <p class="footnote">정상본에도 장소 관련 후보가 나왔습니다. 이 수치는 시연 조건에서 관찰한 결과입니다.</p>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="분석 조건별 검증 결과">
+      <table role="table">
+        <caption>6개 분석 조건별 결과 · Apple Silicon Mac, CPU, 음성 인식 모델 small</caption>
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">영상 조건</th><th scope="col" role="columnheader">자막 파일</th><th scope="col" role="columnheader">검수 후보</th><th scope="col" role="columnheader">결과</th></tr></thead>
+        <tbody role="rowgroup">
+          <tr role="row"><th scope="row" role="rowheader">교육 안내 정상본</th><td role="cell">있음</td><td role="cell">2건</td><td role="cell">오탐 1건(지명 인식 오류), 글자 인식 불확실 안내 1건</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">교육 안내 정상본</th><td role="cell">없음</td><td role="cell">6건</td><td role="cell">오탐 5건, 글자 인식 불확실 안내 1건</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">교육 안내 오류본</th><td role="cell">있음</td><td role="cell">2건</td><td role="cell">수강료 불일치, 장소의 음성 미전달 후보</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">교육 안내 오류본</th><td role="cell">없음</td><td role="cell">3건</td><td role="cell">같은 후보 2건에 표현 차이 1건 추가</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">행사 안내 · 배경음악</th><td role="cell">없음</td><td role="cell">6건</td><td role="cell">6건 모두 비교할 음성 없음</td></tr>
+          <tr role="row"><th scope="row" role="rowheader">행사 안내 · 무음</th><td role="cell">없음</td><td role="cell">6건</td><td role="cell">같은 6건과 오디오 트랙 없음 안내</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="limits">
+      <h3>알려진 한계</h3>
+      <ul>
+        <li>자막이 여러 줄로 나뉘면 &lsquo;이상·이하&rsquo; 같은 조건 차이를 놓칠 수 있습니다. 화면에서만 바뀐 정보도 일부 놓칩니다.</li>
+        <li>자막 파일이 없으면 영상 하단 글자로 비교하므로 인식 오류가 후보에 섞일 수 있습니다.</li>
+        <li>사람이 영상을 보고 최종 판단합니다. 이 결과로 일반적인 탐지 정확도나 접근성 적합 여부를 판단할 수 없습니다.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="download" id="download" aria-labelledby="h-dl">
+  <div class="wrap">
+    <h2 id="h-dl">설치 파일 내려받기</h2>
+    <p class="measure" style="margin-top:1rem">영상은 사용자 PC에서 직접 분석합니다. 별도의 분석 서버나 GPU가 필요하지 않습니다.</p>
+
+    <div class="requirements" aria-labelledby="h-requirements">
+      <h3 id="h-requirements">권장 실행 환경 <small>잠정</small></h3>
+      <dl class="spec-quick">
+        <div><dt>메모리</dt><dd>16GB 이상</dd></div>
+        <div><dt>디스크 여유 공간</dt><dd>8GB 이상</dd></div>
+      </dl>
+      <p>영상은 한 파일당 최대 20분입니다. 설치 후에는 동봉된 <strong>small 모델</strong>로 오프라인에서 시작할 수 있습니다.</p>
+      <p class="spec-note">권장값은 기존 Mac 실측과 설치 용량을 기준으로 잡았습니다. 최소 CPU·RAM은 아직 확인하지 않았습니다.</p>
+
+      <details>
+        <summary>호환성 및 실측 결과 보기</summary>
+        <div class="requirements-grid">
+          <div>
+            <h4>실행 조건</h4>
+            <dl>
+              <div><dt>Windows</dt><dd>Windows 10·11 x64 빌드입니다. Qt는 Windows 10 1809 이상을, 음성 인식 엔진은 SSE 4.1 이상을 요구합니다.</dd></div>
+              <div><dt>macOS</dt><dd>Apple Silicon용입니다. 로컬 빌드의 일부 구성요소가 macOS 26을 대상으로 합니다. 이전 버전에서의 작동은 확인하지 않았습니다.</dd></div>
+              <div><dt>인터넷</dt><dd>설치 파일과 미동봉 모델을 받을 때 필요합니다. 기본 설치에는 음성 인식 모델 base·small·medium과 한·영 글자 인식 모델이 포함됩니다.</dd></div>
+              <div><dt>임시 파일</dt><dd>20분 영상의 임시 WAV는 계산상 약 38MB이며 분석 종료 시 정리합니다. 인식 캐시는 보관하며 크기는 영상과 설정에 따라 달라집니다.</dd></div>
+            </dl>
+            <p class="spec-note">앱이 실행되는 가장 낮은 OS 버전은 두 운영체제 모두 확인하지 않았습니다.</p>
+          </div>
+          <div>
+            <h4>macOS 실측</h4>
+            <p>개발용 Mac 1대 · M4 Pro · RAM 48GB · CPU · small(int8)</p>
+            <dl>
+              <div><dt>19분 50초 영상</dt><dd>자막 파일 있음 <strong>10분 46초</strong> · 없음 <strong>15분 16초</strong></dd></div>
+              <div><dt>최대 메모리</dt><dd>분석 프로세스 약 <strong>6.1GiB</strong></dd></div>
+              <div><dt>앱 용량</dt><dd>모델을 포함한 Mac 로컬 빌드 약 <strong>3.2GiB</strong></dd></div>
+              <div><dt>인식 캐시</dt><dd>별도 짧은 시연에서 조건당 약 24~75KB. 19분 50초 영상은 미측정입니다.</dd></div>
+            </dl>
+            <p class="spec-note">Mac 로컬 빌드에서 첫 오프라인 분석을 완료했고, 배포 설치본은 시작까지 확인했습니다. 저사양 기기와 다른 모델의 성능은 미측정입니다.</p>
+            <h4 class="platform-heading">Windows 실측</h4>
+            <p>실기기 측정 전입니다. 같은 19분 50초 영상으로 자막 파일 유무별 분석 시간과 최대 메모리를 재고, 설치 후 디스크 사용량과 첫 오프라인 분석 결과도 여기에 기록합니다.</p>
+            <p class="spec-note">Windows 빌드 기록상 앱 용량은 약 3.3GB입니다. v0.2.3 다운로드 용량은 Windows와 macOS 각각 약 2.48GB입니다.</p>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <p class="measure">운영체제에 맞는 설치 파일을 <strong>같은 폴더에 모두</strong> 받으세요.</p>
+    <p class="state">v0.2.3 설치 파일에는 배포자 코드 서명이 없습니다.</p>
+    <p id="rel-state" class="state" role="status" aria-live="polite">최신 설치 파일을 찾는 중입니다…</p>
+    <noscript><p class="notice">JavaScript가 꺼져 있어 최신 파일을 자동으로 찾지 못합니다. <a href="https://github.com/__REPO__/releases">릴리스 목록</a>에서 받아 주세요.</p></noscript>
+
+    <div class="dl">
+      <article class="os" id="os-win" aria-labelledby="h-win">
+        <h3 id="h-win">Windows <small>10·11 (x64)</small></h3>
+        <ul class="files" id="files-win"><li>목록을 불러오는 중…</li></ul>
+        <button type="button" class="btn" id="all-win" disabled>파일 3개 모두 받기</button>
+        <ol>
+          <li>파일을 모두 같은 폴더에 받습니다.</li>
+          <li><code>barrierfree-setup.exe</code>를 실행합니다.</li>
+          <li>SmartScreen 경고가 뜨면 &lsquo;추가 정보&rsquo;, &lsquo;실행&rsquo;을 차례로 누릅니다.</li>
+        </ol>
+      </article>
+
+      <article class="os" id="os-mac" aria-labelledby="h-mac">
+        <h3 id="h-mac">macOS <small>Apple Silicon (ARM64)</small></h3>
+        <ul class="files" id="files-mac"><li>목록을 불러오는 중…</li></ul>
+        <button type="button" class="btn" id="all-mac" disabled>파일 3개 모두 받기</button>
+        <ol>
+          <li>파일을 모두 같은 폴더에 받습니다.</li>
+          <li>터미널에서 그 폴더로 이동해 아래 명령을 실행합니다. 압축을 풀고 앱을 엽니다(몇 분 걸릴 수 있습니다).
+            <pre><code id="mac-cmd">bash install-macos.sh</code></pre>
+            <button type="button" class="btn ghost copy" id="copy-mac" aria-live="polite">명령 복사</button>
+          </li>
+          <li>그래도 막히면 시스템 설정의 &lsquo;개인정보 보호 및 보안&rsquo;에서 &lsquo;그래도 열기&rsquo;를 누릅니다. Intel Mac은 지원하지 않습니다.</li>
+        </ol>
+      </article>
+    </div>
+
+    <p id="dl-note" class="state" role="status" aria-live="polite"></p>
+    <p class="notice" id="prerelease-note" hidden>&lsquo;시험용&rsquo;은 정식 출시 전 공개한 버전입니다.</p>
+    <p class="state">자동으로 찾지 못하면 <a id="rel-link" href="https://github.com/__REPO__/releases">릴리스 목록</a>에서 직접 받을 수 있습니다.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>앱 화면은 v0.2.3과 같은 코드로 시연 영상을 분석해 캡처했습니다. 영상 속 기관과 장소는 가상이며 음성은 합성했습니다.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var repo = document.body.getAttribute('data-repo');
+  var q = new URLSearchParams(location.search).get('repo');
+  // 저장소 덮어쓰기는 이 컴퓨터에서 열어 볼 때만 쓴다. 배포본에서는 무시해, 다른 저장소의 파일이 이 페이지에 나오지 않게 한다.
+  var local = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+  if (q && local && /^[\w.-]+\/[\w.-]+$/.test(q)) repo = q;
+  if (!repo || repo.indexOf('__') === 0) {                         // 배포본에서는 워크플로가 채운다
+    var host = location.hostname.match(/^([^.]+)\.github\.io$/);
+    var seg = location.pathname.split('/')[1];
+    repo = host && seg ? host[1] + '/' + seg : '';
+  }
+  var state = document.getElementById('rel-state');
+  var note = document.getElementById('dl-note');
+  var link = document.getElementById('rel-link');
+  if (repo) link.href = 'https://github.com/' + repo + '/releases';
+
+  document.getElementById('copy-mac').addEventListener('click', function () {
+    var b = this, t = document.getElementById('mac-cmd').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () {
+      b.textContent = '복사했습니다';
+    }, function () { b.textContent = '직접 선택해 복사해 주세요'; });
+    setTimeout(function () { b.textContent = '명령 복사'; }, 2000);
+  });
+
+  var isMac = /Mac/.test(navigator.platform || navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+  var isWin = /Win/.test(navigator.platform || navigator.userAgent);
+  var mine = isMac ? 'mac' : (isWin ? 'win' : '');
+  if (mine) {
+    var card = document.getElementById('os-' + mine);
+    card.classList.add('is-mine');
+    var grid = card.parentNode; grid.insertBefore(card, grid.firstChild);
+    var h = card.querySelector('h3'); var tag = document.createElement('small'); tag.textContent = '지금 쓰는 컴퓨터'; h.appendChild(tag);
+  }
+
+  function size(n) { return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB'; }
+  // 이 저장소의 Release 파일만 링크로 쓴다.
+  var PREFIX = repo ? ('https://github.com/' + repo + '/releases/download/').toLowerCase() : '';
+  function safe(a) { return !!PREFIX && typeof a.browser_download_url === 'string' && a.browser_download_url.toLowerCase().indexOf(PREFIX) === 0; }
+  // 분할 구성이 바뀌는 릴리스는 이 목록도 함께 갱신해야 한다.
+  var REQUIRED = {
+    win: ['barrierfree-setup.exe', 'barrierfree-setup-1.bin', 'barrierfree-setup-2.bin'],
+    mac: ['install-macos.sh', 'barrierfree-macos.zip.part-aa', 'barrierfree-macos.zip.part-ab']
+  };
+  var PARTS = {
+    win: /^barrierfree-setup-\d+\.bin$/,
+    mac: /^barrierfree-macos\.zip\.part-/
+  };
+
+  function completeBundle(os, assets) {
+    var required = REQUIRED[os];
+    if (assets.some(function (asset) {
+      return PARTS[os].test(asset.name) && required.indexOf(asset.name) < 0;
+    })) return null;
+    var files = required.map(function (name) {
+      return assets.find(function (asset) { return asset.name === name && safe(asset); });
+    });
+    return files.every(Boolean) ? files : null;
+  }
+
+  function fill(os, rel, files) {
+    var ul = document.getElementById('files-' + os); ul.innerHTML = '';
+    files.forEach(function (a) {
+      var li = document.createElement('li');
+      var an = document.createElement('a'); an.href = a.browser_download_url; an.textContent = a.name;
+      var sp = document.createElement('span'); sp.textContent = size(a.size);
+      li.appendChild(an); li.appendChild(sp); ul.appendChild(li);
+    });
+    var ver = document.createElement('small'); ver.textContent = rel.tag_name + (rel.prerelease ? ' (시험용)' : '');
+    document.getElementById('os-' + os).querySelector('h3').appendChild(ver);
+    var btn = document.getElementById('all-' + os);
+    btn.disabled = false; btn.textContent = '파일 ' + files.length + '개 모두 받기';
+    btn.onclick = function () {
+      files.forEach(function (a, i) {
+        setTimeout(function () {
+          var x = document.createElement('a'); x.href = a.browser_download_url; x.download = a.name;
+          document.body.appendChild(x); x.click(); x.remove();
+        }, i * 900);
+      });
+      note.textContent = '브라우저가 여러 파일 받기를 허용할지 물으면 허용해 주세요.';
+    };
+  }
+
+  function fail(msg) {
+    state.className = 'state err'; state.textContent = msg + ' ';
+    var a = document.createElement('a'); a.href = link.href; a.textContent = '릴리스 목록에서 받기';
+    state.appendChild(a);
+    ['win', 'mac'].forEach(function (os) {
+      document.getElementById('files-' + os).innerHTML = '<li>자동으로 불러오지 못했습니다. 위 안내의 릴리스 목록에서 받아 주세요.</li>';
+      document.getElementById('all-' + os).hidden = true;
+    });
+  }
+
+  if (!repo) { fail('이 페이지를 파일로 직접 열어 저장소를 알 수 없습니다. 주소 끝에 ?repo=소유자/저장소 를 붙여 열어 보세요.'); return; }
+  fetch('https://api.github.com/repos/' + repo + '/releases?per_page=15', { headers: { Accept: 'application/vnd.github+json' } })
+    .then(function (r) { if (!r.ok) { var e = new Error('HTTP ' + r.status); e.status = r.status; throw e; } return r.json(); })
+    .then(function (list) {
+      var found = {};
+      var releases = list.filter(function (r) { return !r.draft; }).sort(function (a, b) {
+        return (Date.parse(b.published_at) || 0) - (Date.parse(a.published_at) || 0);
+      });
+      releases.forEach(function (r) {
+        ['win', 'mac'].forEach(function (os) {
+          if (found[os]) return;
+          var files = completeBundle(os, r.assets);
+          if (files) found[os] = { release: r, files: files };
+        });
+      });
+      ['win', 'mac'].forEach(function (os) {
+        if (found[os]) fill(os, found[os].release, found[os].files);
+        else {
+          document.getElementById('files-' + os).innerHTML = '<li>필수 파일이 모두 있는 릴리스를 찾지 못했습니다.</li>';
+          document.getElementById('all-' + os).hidden = true;
+        }
+      });
+      state.textContent = found.win || found.mac
+        ? '운영체제별 버전과 설치 파일을 확인하세요.'
+        : '필수 파일이 모두 있는 릴리스를 찾지 못했습니다.';
+      document.getElementById('prerelease-note').hidden = !Object.values(found).some(function (bundle) {
+        return bundle.release.prerelease;
+      });
+    })
+    .catch(function (e) {
+      fail(e.status === 403 || e.status === 429
+        ? '요청이 많아 최신 파일을 불러오지 못했습니다. 잠시 뒤 다시 열어 보거나'
+        : '최신 파일을 불러오지 못했습니다.');
+    });
+})();
+</script>
+</body>
+</html>
