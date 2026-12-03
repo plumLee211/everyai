@@ -1,0 +1,155 @@
+[
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 7.0,
+  "end_s": 12.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 날짜 '12월 27일'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "6d9bd937-e728-4ce5-a075-1aa47729369e",
+  "speech_text": null,
+  "comparison_text": "12월 27일(일)",
+  "confidence": 0.566,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "DATE",
+     "value": "xxxx-12-27",
+     "raw": "12월 27일"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ },
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 8.0,
+  "end_s": 12.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 날짜 '12월 28일'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "331d5577-b53b-42ce-99bd-35583db7c483",
+  "speech_text": null,
+  "comparison_text": "비가 오면 12월 28일(월)로 미뤄요",
+  "confidence": 0.767,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "DATE",
+     "value": "xxxx-12-28",
+     "raw": "12월 28일"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ },
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 13.0,
+  "end_s": 18.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 시설 '새봄구청역', 수치 '2번', 수치 '5분'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "bd394e1d-0ad8-4ec0-bfa4-ab02eda42508",
+  "speech_text": null,
+  "comparison_text": "새봄구청역 2번 출구에서 걸어서 5분",
+  "confidence": 0.658,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "FACILITY",
+     "value": "새봄구청역",
+     "raw": "새봄구청역"
+    },
+    {
+     "kind": "QUANTITY",
+     "value": "2번",
+     "raw": "2번"
+    },
+    {
+     "kind": "QUANTITY",
+     "value": "5분",
+     "raw": "5분"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ },
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 19.0,
+  "end_s": 24.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 금액 '5000원'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "c173a0a8-e864-4b2d-b08a-ae66bc8889a3",
+  "speech_text": null,
+  "comparison_text": "5,000원",
+  "confidence": 0.89,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "MONEY",
+     "value": "5000",
+     "raw": "5000원"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ },
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 25.0,
+  "end_s": 30.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 시각 '오후 6시'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "9740624d-e41d-41a5-b05e-e45fbd19bcd6",
+  "speech_text": null,
+  "comparison_text": "공연은 오후 6시부터",
+  "confidence": 0.959,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "TIME",
+     "value": "18:00",
+     "raw": "오후 6시"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ },
+ {
+  "source": "M2",
+  "kind": "NO_SPEECH_TO_COMPARE",
+  "verdict": "UNDETERMINED",
+  "start_s": 25.0,
+  "end_s": 30.0,
+  "reason": "자동 판단 불가: 비교할 음성이 없어 화면의 시각 '오후 5시', 시각 '8시'이(가) 음성으로 전달되는지 확인하지 못했습니다.",
+  "id": "ceac57b1-7e50-4365-b781-08be2551b1b4",
+  "speech_text": null,
+  "comparison_text": "오후 5시 ~ 8시",
+  "confidence": 0.875,
+  "severity": null,
+  "evidence": {
+   "entities": [
+    {
+     "kind": "TIME",
+     "value": "17:00",
+     "raw": "오후 5시"
+    },
+    {
+     "kind": "TIME",
+     "value": "08:00",
+     "raw": "8시"
+    }
+   ]
+  },
+  "review_status": "UNREVIEWED"
+ }
+]
