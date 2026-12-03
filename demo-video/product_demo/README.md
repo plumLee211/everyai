@@ -1,7 +1,7 @@
 # Video Teum 제품 시연 영상(제출용)
 
 7개 장면(문제 제기 → 제품 소개 → 등록·분석 → 검수 → 개선 지원 → 입력 조건 → 실증 결과), 159.3초, 1920x1080 30fps.
-앱 화면은 릴리스 v0.2.3(커밋 `e6494a2`)을 실제로 실행해 녹화했다. everyai 저장소에는 파일을 쓰지 않는다.
+앱 화면은 릴리스 v0.2.3(커밋 `e6494a2`)을 실제로 실행해 녹화했다. `demo-video/` 밖에는 파일을 쓰지 않는다.
 
 ## 산출물 (`out/final/`, git 제외)
 
@@ -14,7 +14,7 @@
 
 ## 다시 만들기
 
-저장소 루트에서 실행한다. 루트 `README.md`의 준비(`.venv`, `node_modules`)와 예시 영상 렌더링이 먼저다.
+`demo-video/` 폴더에서 실행한다. `<everyai>`는 앱 저장소 루트(`..`)다. `demo-video/README.md`의 준비(`.venv`, `node_modules`)와 예시 영상 렌더링이 먼저다.
 
 ```bash
 .venv/bin/python product_demo/scripts/tts_demo.py   # 내레이션 합성(캐시가 있으면 재사용)

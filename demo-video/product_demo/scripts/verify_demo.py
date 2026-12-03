@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -15,7 +16,7 @@ DEMO = Path(__file__).resolve().parent.parent
 REPO = DEMO.parent
 FINAL = DEMO / "out" / "final"
 BUILD = DEMO / "build"
-EVERYAI = Path.home() / "Documents" / "GitHub" / "everyai"
+EVERYAI = Path(os.environ.get("EVERYAI", REPO.parent))  # 앱 저장소 루트
 
 results: list[tuple[bool, str, str]] = []
 

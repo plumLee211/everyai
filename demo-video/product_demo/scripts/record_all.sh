@@ -3,7 +3,7 @@
 # 사용: product_demo/scripts/record_all.sh [a b c]
 set -euo pipefail
 DEMO="$(cd "$(dirname "$0")/.." && pwd)"
-EVERYAI="${EVERYAI:-$HOME/Documents/GitHub/everyai}"
+EVERYAI="${EVERYAI:-$(cd "$DEMO/../.." && pwd)}"  # 앱 저장소 루트
 SESSIONS=("$@"); [ ${#SESSIONS[@]} -gt 0 ] || SESSIONS=(a b c)
 for s in "${SESSIONS[@]}"; do
   rm -rf "$DEMO/out/recordings/$s" "$DEMO/out/appdata/rec_$s"

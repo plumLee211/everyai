@@ -2,7 +2,8 @@
 
 공공 영상 접근성 검수 도구 Video Teum의 소개서 캡처와 기능 시연에 쓰려고 직접 만든 가상 공공 안내 영상이다.
 정답(의도한 오류)을 아는 영상이라 도구가 무엇을 찾고 무엇을 놓치는지 있는 그대로 보여 줄 수 있다.
-Video Teum 앱 저장소(everyai)와 분리되어 있으며, 앱 코드는 읽기만 한다.
+Video Teum 앱 저장소(everyai)의 `demo-video/` 폴더에 있는 별도 프로젝트다. 앱 코드는 읽기만 한다.
+**아래 명령과 경로는 모두 `demo-video/` 기준이다.** 앱 저장소 루트는 `..`이다.
 
 | 영상 | 길이 | 내용 |
 |---|---|---|
@@ -96,10 +97,10 @@ python3 scripts/make_docs.py
 python3 scripts/verify.py
 ```
 
-everyai 환경이 있으면 추가 검증과 실제 분석을 할 수 있다(everyai 저장소에는 파일을 쓰지 않는다).
+everyai 환경이 있으면 추가 검증과 실제 분석을 할 수 있다(`demo-video/` 밖에는 파일을 쓰지 않는다).
 
 ```bash
-E=~/Documents/GitHub/everyai
+E=..   # 앱 저장소 루트
 $E/.venv/bin/python -I scripts/stt_check.py a_digital_edu --models $E/models   # 발음 확인
 $E/.venv/bin/python -I scripts/ocr_check.py --models $E/models                 # 화면 글자 확인 + 장면 캡처
 scripts/contact_sheet.sh

@@ -1,0 +1,6 @@
+# 영상 제작 스크립트는 앱과 별개 프로젝트라 저장소의 lint 규칙(CI의 `ruff check .`)을 적용하지 않는다.
+# 문법 오류는 ruff가 그대로 알려 준다.
+line-length = 140
+
+[lint]
+select = []
