@@ -1,0 +1,50 @@
+name: Deploy site
+
+# docs/site(기능 소개 페이지)만 GitHub Pages로 올린다. docs/ 나머지는 공개하지 않는다.
+# 저장소 Settings → Pages → Source를 "GitHub Actions"로 바꿔야 이 워크플로가 배포할 수 있다.
+on:
+  push:
+    branches: [master]
+    paths:
+      - "docs/site/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Fill in the repository name
+        run: |
+          # 페이지는 이 이름으로 최신 Release 파일을 찾는다. 소스에는 자리표시자만 둔다.
+          mkdir _site
+          cp -r docs/site/. _site/
+          sed -i "s#__REPO__#${GITHUB_REPOSITORY}#g" _site/index.html
+          if grep -q "__REPO__" _site/index.html; then echo "::error::자리표시자가 남았다."; exit 1; fi
+      - name: Check that every image the page uses exists
+        run: |
+          missing=0
+          for f in $(grep -o 'src="images/[^"]*"' _site/index.html | sed 's/src="//; s/"$//'); do
+            [ -f "_site/$f" ] || { echo "::error::없는 이미지: $f"; missing=1; }
+          done
+          exit $missing
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
