@@ -1,0 +1,30 @@
+{
+  "_note": "화면 안내 문자. 내레이션·외부 자막은 없다. 날짜의 요일은 2026년 달력 기준이다. variant_overrides는 변형본별로 다른 값만 적는다(무음본에는 음악 출처를 표시하지 않는다).",
+  "default": {
+    "global.badge": "시연용 가상 안내",
+    "b1.kicker": "지역 문화행사 안내",
+    "b1.title": "새봄 겨울빛 음악회",
+    "b1.sub": "온 가족이 함께하는 강변 음악회",
+    "b2.label": "날짜",
+    "b2.value": "12월 27일(일)",
+    "b2.note": "비가 오면 12월 28일(월)로 미뤄요",
+    "b3.label": "장소",
+    "b3.value": "새봄천 수변무대",
+    "b3.note": "새봄구청역 2번 출구에서 걸어서 5분",
+    "b4.label": "참가비",
+    "b4.value": "5,000원",
+    "b4.note": "초등학생 이하 무료",
+    "b5.label": "운영 시간",
+    "b5.value": "오후 5시 ~ 8시",
+    "b5.note": "공연은 오후 6시부터",
+    "b6.title": "따뜻하게 입고 오세요",
+    "b6.org": "새봄구 문화행사 안내",
+    "b6.disclaimer": "이 영상은 Video Teum 시연을 위해 만든 가상 안내입니다. 실제 기관·행사와 관계없습니다.",
+    "b6.credit": "Music: \"Easy Lemon\" Kevin MacLeod (incompetech.com) · CC BY 4.0"
+  },
+  "variant_overrides": {
+    "silent": {
+      "b6.credit": ""
+    }
+  }
+}

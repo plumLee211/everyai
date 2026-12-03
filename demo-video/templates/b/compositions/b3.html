@@ -1,0 +1,39 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #b3-body { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; }
+  </style>
+  <div id="root" data-composition-id="b3" data-width="1920" data-height="1080">
+    <div id="b3-card" class="bcard">
+      <div id="b3-body" data-hold>
+        <div id="b3-kick" class="bkick"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#f4b942"/><path d="M28 44 C20 34 17 29 17 24 C17 17.9 21.9 13 28 13 C34.1 13 39 17.9 39 24 C39 29 36 34 28 44 Z" fill="#13203b"/><circle cx="28" cy="24" r="5" fill="#f4b942"/></svg><span>{{b3.label}}</span></div>
+        <div id="b3-hero" class="bhero">{{b3.value}}</div>
+        <div id="b3-note" class="bnote">{{b3.note}}</div>
+      </div>
+    </div>
+    <svg class="bart" id="b3-art" viewBox="0 0 560 560" aria-hidden="true">
+      <ellipse cx="280" cy="470" rx="250" ry="46" fill="#0d1628"/>
+      <path d="M90 440 A190 190 0 0 1 470 440 Z" fill="#fff7e8"/>
+      <path d="M140 440 A140 140 0 0 1 420 440 Z" fill="#f4b942"/>
+      <path d="M190 440 A90 90 0 0 1 370 440 Z" fill="#fbe3ad"/>
+      <rect x="70" y="436" width="420" height="30" rx="8" fill="#e9dcc2"/>
+      <path d="M200 520 H360 M240 545 H320" stroke="#f4b942" stroke-width="5" stroke-linecap="round" opacity="0.6"/>
+      <g id="b3-pin"><path d="M280 250 C236 196 222 172 222 146 C222 114 248 88 280 88 C312 88 338 114 338 146 C338 172 324 196 280 250 Z" fill="#e5484d"/><circle cx="280" cy="146" r="22" fill="#fff7e8"/></g>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:b3.duration}};
+      const tl = gsap.timeline({ paused: true });
+      // 카드는 앞 장면과 같은 자리에 그대로 있고 안의 글자만 바뀐다.
+      tl.fromTo("#b3-kick", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.3);
+      tl.fromTo("#b3-hero", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, 0.6);
+      tl.fromTo("#b3-note", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, 1.3);
+      tl.fromTo("#b3-art", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.8, ease: "expo.out" }, 0.2);
+      tl.fromTo("#b3-pin", { y: -140, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "expo.out" }, 0.8);
+      tl.to(["#b3-body", "#b3-art"], { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in" }, D - 0.35);
+      window.__timelines["b3"] = tl;
+    })();
+  </script>
+</template>

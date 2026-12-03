@@ -1,0 +1,40 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #b6-stack { position: absolute; left: 160px; right: 160px; top: 260px; display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center; }
+    #b6-title { font: 800 128px/1.1 var(--font); letter-spacing: -0.04em; color: var(--cream); }
+    #b6-org { font: 600 50px/1.3 var(--font); color: var(--gold); }
+    #b6-foot { position: absolute; left: 200px; right: 200px; top: 690px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+    #b6-disc { font: 500 30px/1.45 var(--font); color: var(--cream); opacity: 0.9; }
+    #b6-credit { font: 500 28px/1.4 var(--font); color: var(--gold-soft); opacity: 0.9; }
+    #b6-scarf { width: 150px; height: 110px; }
+  </style>
+  <div id="root" data-composition-id="b6" data-width="1920" data-height="1080">
+    <div id="b6-stack" data-hold>
+      <svg id="b6-scarf" viewBox="0 0 150 110" aria-hidden="true">
+        <path d="M20 30 Q75 60 130 30 L134 52 Q75 84 16 52 Z" fill="#f4b942" />
+        <path d="M86 62 L100 106 L78 106 L70 66 Z" fill="#e5484d" />
+        <path d="M30 36 V48 M50 44 V58 M100 44 V58 M120 36 V48" stroke="#fff7e8" stroke-width="5" stroke-linecap="round" />
+      </svg>
+      <div id="b6-title">{{b6.title}}</div>
+      <div id="b6-org">{{b6.org}}</div>
+    </div>
+    <div id="b6-foot">
+      <div id="b6-disc">{{b6.disclaimer}}</div>
+      <!--if:b6.credit-->
+      <div id="b6-credit">{{b6.credit}}</div>
+      <!--/if:b6.credit-->
+    </div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#b6-scarf", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, 0.1);
+      tl.fromTo("#b6-title", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.35, ease: "power4.out" }, 0.4);
+      tl.fromTo("#b6-org", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 1.1);
+      tl.fromTo("#b6-foot", { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 1.6);
+      window.__timelines["b6"] = tl;
+    })();
+  </script>
+</template>

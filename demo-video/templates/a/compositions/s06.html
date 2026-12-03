@@ -1,0 +1,68 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #s06-map { left: 160px; top: 150px; width: 700px; height: 650px; overflow: hidden; }
+    #s06-map svg { position: absolute; left: 0; top: 0; width: 700px; height: 650px; }
+    #s06-col { left: 940px; top: 250px; width: 860px; gap: 28px; }
+    #s06-v1, #s06-v2 { font: 800 96px/1.14 var(--font); letter-spacing: -0.035em; }
+    #s06-v2 { color: var(--primary-deep); }
+  </style>
+  <div id="root" data-composition-id="s06" data-width="1920" data-height="1080">
+    <div id="s06-map" class="card">
+      <svg viewBox="0 0 700 650" aria-hidden="true">
+        <rect x="0" y="0" width="700" height="650" fill="#f1efe8" />
+        <path d="M-20 520 C140 470 220 600 420 560 C560 532 640 600 720 580 V680 H-20 Z" fill="#cfe2fb" />
+        <path d="M480 40 C560 20 690 60 700 140 V260 C640 280 560 240 520 200 C470 160 430 70 480 40 Z" fill="#d7eedf" />
+        <circle cx="560" cy="130" r="26" fill="#b9e0c7" />
+        <circle cx="620" cy="190" r="20" fill="#b9e0c7" />
+        <path d="M0 330 H700" stroke="#ffffff" stroke-width="44" />
+        <path d="M250 0 V650" stroke="#ffffff" stroke-width="40" />
+        <path d="M0 160 C200 170 300 120 470 90" stroke="#ffffff" stroke-width="24" fill="none" />
+        <path d="M250 330 L560 470" stroke="#ffffff" stroke-width="24" />
+        <rect x="70" y="190" width="130" height="100" rx="12" fill="#e4e0d6" />
+        <rect x="70" y="380" width="130" height="110" rx="12" fill="#e4e0d6" />
+        <rect x="560" y="360" width="110" height="80" rx="12" fill="#e4e0d6" />
+        <g id="s06-bld">
+          <rect x="300" y="180" width="170" height="120" rx="12" fill="#2b66d9" />
+          <rect x="320" y="200" width="28" height="24" rx="4" fill="#dde7fa" />
+          <rect x="362" y="200" width="28" height="24" rx="4" fill="#dde7fa" />
+          <rect x="404" y="200" width="28" height="24" rx="4" fill="#dde7fa" />
+          <rect x="320" y="240" width="28" height="24" rx="4" fill="#dde7fa" />
+          <rect x="362" y="240" width="28" height="24" rx="4" fill="#f0a030" />
+          <rect x="404" y="240" width="28" height="24" rx="4" fill="#dde7fa" />
+          <rect x="436" y="262" width="24" height="38" rx="4" fill="#1d4ea8" />
+        </g>
+        <ellipse id="s06-shadow" cx="385" cy="176" rx="26" ry="8" fill="#1b2430" opacity="0.18" />
+        <g id="s06-pin">
+          <path d="M385 172 C350 130 340 112 340 92 C340 66 360 46 385 46 C410 46 430 66 430 92 C430 112 420 130 385 172 Z" fill="#e5484d" />
+          <circle cx="385" cy="92" r="17" fill="#ffffff" />
+        </g>
+      </svg>
+    </div>
+
+    <div id="s06-col" class="col">
+      <div id="s06-kicker" class="kicker">{{s06.label}}</div>
+      <div>
+        <div id="s06-v1">{{s06.value}}</div>
+        <div id="s06-v2">{{s06.value2}}</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:s06.duration}};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s06-map", { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.9, ease: "expo.out" }, 0.0);
+      tl.fromTo("#s06-bld", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.6, ease: "expo.out" }, 0.4);
+      tl.fromTo("#s06-pin", { y: -120, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "expo.out" }, 0.8);
+      tl.fromTo("#s06-shadow", { opacity: 0, scale: 0.4, transformOrigin: "50% 50%" }, { opacity: 0.18, scale: 1, duration: 0.7, ease: "expo.out" }, 0.8);
+      tl.fromTo("#s06-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.35);
+      // 화면 문구는 두 변형본에서 같은 시각에 나온다(오류본에서는 음성이 장소를 말하지 않는다).
+      tl.fromTo("#s06-v1", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, 1.1);
+      tl.fromTo("#s06-v2", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, 1.6);
+      tl.to(["#s06-col", "#s06-map"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, D - 0.4);
+      window.__timelines["s06"] = tl;
+    })();
+  </script>
+</template>

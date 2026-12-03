@@ -1,0 +1,25 @@
+{
+  "video": "a_digital_edu",
+  "title": "주민 디지털 교육 프로그램 안내",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "variants": ["normal", "error"],
+  "timing": {
+    "voice_lead_s": 0.7,
+    "voice_tail_s": 1.0,
+    "min_scene_s": 5.0,
+    "last_scene_extra_s": 1.5
+  },
+  "scenes": [
+    {"id": "s01", "name": "오프닝", "case": 1, "line": "n01", "layout": "title"},
+    {"id": "s02", "name": "교육 내용", "case": 1, "line": "n02", "layout": "phone-list"},
+    {"id": "s03", "name": "신청 대상", "case": 2, "line": "n03", "layout": "big-value"},
+    {"id": "s04", "name": "신청 기간", "case": 3, "line": "n04", "layout": "calendar"},
+    {"id": "s05", "name": "수강료", "case": 4, "line": "n05", "layout": "price"},
+    {"id": "s06", "name": "교육 장소", "case": 5, "line": "n06", "layout": "map"},
+    {"id": "s07", "name": "수업 시간", "case": 6, "line": "n07", "layout": "clock"},
+    {"id": "s08", "name": "소규모 수업(요약 자막)", "case": 7, "line": "n08", "layout": "classroom"},
+    {"id": "s09", "name": "마무리", "case": 8, "line": "n09", "layout": "closing"}
+  ]
+}

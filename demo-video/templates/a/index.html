@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      {{fontface}}
+      :root {
+        --ground: #f6f3ec;
+        --ink: #1b2430;
+        --muted: #556070;
+        --primary: #2b66d9;
+        --primary-deep: #1d4ea8;
+        --primary-soft: #dde7fa;
+        --accent: #f0a030;
+        --accent-soft: #fde9c8;
+        --leaf: #2f9a6f;
+        --line: #e3ddd0;
+        --card: #ffffff;
+        --font: "Pretendard", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--ground); }
+      body { word-break: keep-all; overflow-wrap: break-word; }
+      #root { font-family: var(--font); color: var(--ink); }
+      #ground {
+        position: absolute; inset: 0; z-index: 0;
+        background:
+          radial-gradient(1200px 700px at 0% 0%, #fbf9f4 0%, rgba(251, 249, 244, 0) 70%),
+          var(--ground);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{t:total}}"
+         data-width="1920" data-height="1080">
+      <div id="ground" class="clip" data-start="0" data-duration="{{t:total}}" data-track-index="0"></div>
+
+      <div id="s01" data-composition-id="s01" data-composition-src="compositions/s01.html" data-start="{{t:s01.start}}" data-duration="{{t:s01.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s02" data-composition-id="s02" data-composition-src="compositions/s02.html" data-start="{{t:s02.start}}" data-duration="{{t:s02.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s03" data-composition-id="s03" data-composition-src="compositions/s03.html" data-start="{{t:s03.start}}" data-duration="{{t:s03.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s04" data-composition-id="s04" data-composition-src="compositions/s04.html" data-start="{{t:s04.start}}" data-duration="{{t:s04.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s05" data-composition-id="s05" data-composition-src="compositions/s05.html" data-start="{{t:s05.start}}" data-duration="{{t:s05.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s06" data-composition-id="s06" data-composition-src="compositions/s06.html" data-start="{{t:s06.start}}" data-duration="{{t:s06.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s07" data-composition-id="s07" data-composition-src="compositions/s07.html" data-start="{{t:s07.start}}" data-duration="{{t:s07.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s08" data-composition-id="s08" data-composition-src="compositions/s08.html" data-start="{{t:s08.start}}" data-duration="{{t:s08.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+      <div id="s09" data-composition-id="s09" data-composition-src="compositions/s09.html" data-start="{{t:s09.start}}" data-duration="{{t:s09.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:1"></div>
+
+      <div id="captions" data-composition-id="captions" data-composition-src="compositions/captions.html" data-start="0" data-duration="{{t:total}}" data-track-index="2" data-track-kind="captions" data-width="1920" data-height="1080" style="z-index:3"></div>
+
+      <div id="chrome" data-composition-id="chrome" data-composition-src="compositions/chrome.html" data-start="0" data-duration="{{t:total}}" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:4"></div>
+
+      <audio id="narration" class="clip" data-start="0" data-duration="{{t:total}}" data-track-index="4" data-volume="1" src="assets/narration.wav"></audio>
+    </div>
+    <script>
+      const tl = gsap.timeline({ paused: true });
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>

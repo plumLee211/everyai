@@ -1,0 +1,16 @@
+      #root { position: absolute; inset: 0; font-family: var(--font); color: var(--cream); word-break: keep-all; }
+      .bcard {
+        position: absolute; left: 150px; top: 200px; width: 940px; height: 560px;
+        background: var(--cream); border-radius: 44px; color: var(--ink);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+        padding: 72px 80px; display: flex; flex-direction: column; align-items: flex-start; gap: 30px;
+      }
+      .bkick {
+        display: inline-flex; align-items: center; gap: 16px;
+        padding: 12px 30px 12px 14px; border-radius: 999px; background: var(--gold-soft);
+        font: 700 42px/1.2 var(--font); color: #7a4b00;
+      }
+      .bkick svg { width: 56px; height: 56px; }
+      .bhero { font: 800 120px/1.1 var(--font); letter-spacing: -0.035em; color: var(--ink); }
+      .bnote { font: 600 46px/1.4 var(--font); color: var(--muted); }
+      .bart { position: absolute; left: 1200px; top: 200px; width: 560px; height: 560px; }
