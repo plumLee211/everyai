@@ -1,0 +1,17 @@
+{
+  "video": "b_culture_event",
+  "title": "지역 문화행사 안내",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "variants": ["music", "silent"],
+  "_note": "내레이션과 외부 자막이 없는 영상. music은 가사 없는 배경음악, silent는 오디오 트랙 자체가 없다. 화면 문자는 두 변형본이 같다.",
+  "scenes": [
+    {"id": "b1", "name": "행사 소개", "duration": 6.5},
+    {"id": "b2", "name": "날짜", "duration": 5.5},
+    {"id": "b3", "name": "장소", "duration": 6.0},
+    {"id": "b4", "name": "참가비", "duration": 6.0},
+    {"id": "b5", "name": "운영 시간", "duration": 6.0},
+    {"id": "b6", "name": "마무리", "duration": 7.0}
+  ]
+}

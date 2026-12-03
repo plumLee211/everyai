@@ -1,0 +1,140 @@
+{
+  "_note": "장면별 편집 결정. 장면 안의 시각은 초(장면 시작 기준). 녹화 구간 from/to는 기록 이벤트 이름±초(녹화를 다시 해도 따라간다). 확대·강조 위치는 녹화 때 남긴 위젯 좌표를 이름@이벤트로 가리킨다.",
+  "fps": 30,
+  "quote": {"video": "out/final/A_digital_edu_error.mp4", "from": 26.9, "to": 31.9, "freeze_at": 29.2,
+            "caption": "[원본 음성] 수강료는 오만 원이고, 교재는 무료로 드립니다.",
+            "screen_box": [180, 365, 520, 135], "subtitle_box": [662, 912, 596, 96]},
+  "scenes": [
+    {"id": 1, "title": "문제 제기", "duration": 20.5,
+     "voice": {"d01": 5.5, "d02": 8.4, "d03": 13.0}},
+
+    {"id": 2, "title": "제품 소개", "duration": 11.4,
+     "voice": {"d04": 0.5}},
+
+    {"id": 3, "title": "영상 등록 및 분석", "duration": 21.0,
+     "voice": {"d05": 0.3, "d06": 3.7, "d07": 7.6, "d08": 16.2},
+     "segments": [
+       {"rec": "a", "from": "click:video-2.2", "to": "click:start+0.3", "at": 0.0, "dur": 7.5},
+       {"rec": "a", "from": "analysis_start", "to": "analysis_done", "at": 7.5, "dur": 8.7},
+       {"rec": "a", "from": "analysis_done", "to": "analysis_done+4.8", "at": 16.2, "dur": 4.8}
+     ],
+     "zooms": [
+       {"at": 0.0, "rect": "full"}
+     ],
+     "chips": [
+       {"from": 0.2, "to": 7.4, "kind": "note", "text": "파일 선택 창은 편집에서 생략"},
+       {"from": 0.2, "to": 7.4, "kind": "focus", "text": "영상과 선택적 자막 등록"},
+       {"from": 7.6, "to": 16.1, "kind": "note", "text": "분석 과정 일부 편집 · 대기 구간 배속 {rate2}배"},
+       {"from": 16.3, "to": 20.9, "kind": "focus", "text": "영상 분석은 사용자 PC에서"},
+       {"from": 16.3, "to": 20.9, "kind": "note", "text": "앱 v0.2.3 실제 화면"}
+     ],
+     "process": {"from": 7.7, "to": 16.1}
+    },
+
+    {"id": 4, "title": "핵심 검수 기능", "duration": 32.0,
+     "voice": {"d09": 0.7, "d10": 4.9, "d11": 14.0, "d12": 21.4},
+     "segments": [
+       {"rec": "a", "from": "review_loaded", "to": "timeline_hover-0.2", "at": 0.0, "dur": 4.4},
+       {"rec": "a", "from": "timeline_hover-0.2", "to": "amount_selected+1.0", "at": 4.4, "dur": 9.0},
+       {"rec": "a", "from": "amount_selected+0.6", "to": "click:play-0.5", "at": 13.4, "dur": 7.4},
+       {"rec": "a", "from": "click:tab_compare-0.3", "to": "compare_target-0.3", "at": 20.8, "dur": 5.4},
+       {"rec": "a", "from": "compare_target-0.3", "to": "click:tab_list-0.4", "at": 26.2, "dur": 5.8}
+     ],
+     "zooms": [
+       {"at": 0.0, "rect": "full"},
+       {"at": 4.6, "rect": "timeline@review_loaded", "pad": 14, "dur": 1.0},
+       {"at": 11.8, "rect": "full", "dur": 0.9},
+       {"at": 13.8, "rect": "value_row@amount_selected", "pad": 14, "dur": 1.0, "max": 2.2},
+       {"at": 20.8, "rect": "full", "dur": 0.0},
+       {"at": 21.5, "rect": "browser@compare_open", "sub": [0, 0, 565, 360], "pad": 10, "dur": 0.8}
+     ],
+     "highlights": [
+       {"from": 9.2, "to": 10.4, "rect": "pos@click:timeline_candidate", "size": [92, 46]},
+       {"from": 15.0, "to": 20.6, "rect": "value_row@amount_selected", "pad": 3},
+       {"from": 28.7, "to": 31.8, "rect": "browser@compare_amount", "sub": [0, 0, 565, 190]}
+     ],
+     "chips": [
+       {"from": 0.4, "to": 4.3, "kind": "focus", "text": "멀티트랙 분석 타임라인"},
+       {"from": 0.4, "to": 4.3, "kind": "note", "text": "의도적 오류를 넣은 교육 안내 영상 · 후보 2건"},
+       {"from": 4.6, "to": 13.2, "kind": "focus", "text": "문제 구간으로 이동"},
+       {"from": 13.8, "to": 20.6, "kind": "focus", "text": "음성 5만 원 ↔ 자막 15,000원 · 00:26~00:31"},
+       {"from": 13.8, "to": 20.6, "kind": "note", "text": "어느 값이 맞는지는 앱이 정하지 않습니다"},
+       {"from": 21.2, "to": 31.8, "kind": "focus", "text": "비교 근거 확인 · 대조 보기(음성·화면·자막)"},
+       {"from": 21.2, "to": 31.8, "kind": "note", "text": "같은 시간에 있던 것을 모은 보기 (일치 판정 아님)"}
+     ]
+    },
+
+    {"id": 5, "title": "검수 및 개선 지원", "duration": 23.4,
+     "voice": {"d13": 0.4, "d14": 12.6},
+     "segments": [
+       {"rec": "a", "from": "click:play-0.3", "to": "click:pause+0.2", "at": 0.0, "dur": 5.5},
+       {"rec": "a", "from": "before_confirm", "to": "confirmed+1.4", "at": 5.5, "dur": 4.5},
+       {"rec": "a", "from": "click:card_other-0.5", "to": "other_selected+0.4", "at": 10.0, "dur": 2.4},
+       {"rec": "a", "from": "suggestion-0.4", "to": "copied+0.3", "at": 12.4, "dur": 5.0},
+       {"rec": "a", "from": "click:export_menu-0.5", "to": "export_done+2.6", "at": 17.4, "dur": 6.0}
+     ],
+     "zooms": [
+       {"at": 0.0, "rect": "player@amount_selected", "sub": [-6, -6, 771, 520], "dur": 0.0},
+       {"at": 5.5, "rect": "full", "dur": 0.0},
+       {"at": 5.9, "rect": "detail@before_confirm", "sub": [-10, -60, 575, 480], "dur": 0.9},
+       {"at": 10.0, "rect": "full", "dur": 0.0},
+       {"at": 12.4, "rect": "suggestion@suggestion", "pad": 16, "dur": 0.9, "max": 2.0},
+       {"at": 17.4, "rect": "full", "dur": 0.0},
+       {"at": 21.3, "rect": "box@export_done", "pad": 110, "dur": 0.7, "max": 1.9}
+     ],
+     "highlights": [
+       {"from": 8.0, "to": 9.9, "rect": "status@confirmed", "pad": 4},
+       {"from": 13.5, "to": 16.4, "rect": "suggestion@suggestion", "pad": 2}
+     ],
+     "chips": [
+       {"from": 0.3, "to": 5.4, "kind": "focus", "text": "앱에서 원본 영상 확인"},
+       {"from": 0.3, "to": 5.4, "kind": "note", "text": "대조 보기와 재생은 편집에서 순서를 바꿈"},
+       {"from": 5.8, "to": 9.9, "kind": "focus", "text": "AI가 후보를 찾고, 사람이 판단합니다."},
+       {"from": 10.2, "to": 12.3, "kind": "focus", "text": "다른 후보 · 화면 정보 누락 의심"},
+       {"from": 12.6, "to": 17.2, "kind": "focus", "text": "수정 방향 제안과 문구 후보"},
+       {"from": 12.6, "to": 17.2, "kind": "note", "text": "금액 불일치 후보에는 문구 없이 원본 확인 안내만 나옵니다"},
+       {"from": 17.6, "to": 23.3, "kind": "focus", "text": "검수 결과 CSV 내보내기"},
+       {"from": 17.6, "to": 23.3, "kind": "note", "text": "저장 위치 선택 창은 편집에서 생략"}
+     ]
+    },
+
+    {"id": 6, "title": "외부 자막 미제공 및 무발화 영상", "duration": 22.4,
+     "voice": {"d15": 0.5, "d16": 11.6},
+     "segments": [
+       {"rec": "b", "from": "register_video-0.4", "to": "click:start+0.3", "at": 0.0, "dur": 3.0},
+       {"rec": "b", "from": "region_dialog", "to": "region_closed-0.4", "at": 3.0, "dur": 4.6},
+       {"rec": "b", "from": "first_selected-0.4", "to": "first_selected+3.4", "at": 7.6, "dur": 3.8},
+       {"rec": "c", "from": "review_loaded-0.5", "to": "click:card_first-0.4", "at": 11.4, "dur": 5.4},
+       {"rec": "c", "from": "first_selected-0.2", "to": "end", "at": 16.8, "dur": 5.6}
+     ],
+     "zooms": [
+       {"at": 0.0, "rect": "full"},
+       {"at": 3.0, "rect": "dialog@region_dialog", "pad": 60, "dur": 0.8, "max": 1.8},
+       {"at": 7.6, "rect": "full", "dur": 0.0},
+       {"at": 11.4, "rect": "full", "dur": 0.0},
+       {"at": 12.2, "rect": "notices_rect@banner", "sub": [-30, -40, 840, 272], "dur": 0.9},
+       {"at": 14.6, "rect": "timeline@banner", "pad": 14, "dur": 0.9},
+       {"at": 16.8, "rect": "full", "dur": 0.0},
+       {"at": 17.2, "rect": "detail@first_selected", "sub": [-8, -50, 575, 412], "dur": 0.9}
+     ],
+     "highlights": [
+       {"from": 13.2, "to": 14.5, "rect": "notices_rect@banner", "sub": [0, 0, 655, 32], "pad": 9}
+     ],
+     "chips": [
+       {"from": 0.2, "to": 3.0, "kind": "note", "text": "교육 안내 정상본 · 자막 파일 없이 분석"},
+       {"from": 3.2, "to": 7.4, "kind": "focus", "text": "하단 글자를 자막으로 추정 · 사용자가 확인"},
+       {"from": 3.2, "to": 7.4, "kind": "note", "text": "영상 하단의 글자만 자막으로 봅니다 · 대기 구간 생략"},
+       {"from": 7.8, "to": 11.3, "kind": "focus", "text": "하단 글자를 읽어 대조"},
+       {"from": 7.8, "to": 11.3, "kind": "note", "text": "정상본인데 후보 6건 · 오탐 5건과 인식 불확실 1건"},
+       {"from": 11.6, "to": 16.7, "kind": "focus", "text": "음성 인식 결과 없음 · 미분석 구간 안내"},
+       {"from": 11.6, "to": 16.7, "kind": "note", "text": "배경음악만 있는 안내 영상 · '자막 없음' 선택 과정 생략"},
+       {"from": 17.0, "to": 22.3, "kind": "focus", "text": "비교할 음성 없음 → 판단 불가"},
+       {"from": 17.0, "to": 22.3, "kind": "note", "text": "'인식 결과 없음'은 실제 무발화의 증명이 아닙니다"}
+     ]
+    },
+
+    {"id": 7, "title": "실증 결과 및 마무리", "duration": 28.6,
+     "voice": {"d17": 0.5, "d18": 5.3, "d19": 13.2, "d20": 21.6, "d21": 24.5},
+     "endcard_at": 21.2}
+  ]
+}

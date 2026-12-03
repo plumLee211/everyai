@@ -1,0 +1,68 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #s04-cal { left: 190px; top: 160px; width: 600px; height: 640px; overflow: hidden; }
+    #s04-cal svg { position: absolute; left: 0; top: 0; width: 600px; height: 640px; }
+    #s04-col { left: 900px; top: 250px; width: 880px; gap: 32px; }
+    #s04-hero { font-size: 118px; }
+  </style>
+  <div id="root" data-composition-id="s04" data-width="1920" data-height="1080">
+    <div id="s04-cal" class="card">
+      <svg viewBox="0 0 600 640" aria-hidden="true">
+        <rect x="0" y="0" width="600" height="140" fill="#2b66d9" />
+        <rect x="150" y="-10" width="22" height="70" rx="11" fill="#1d4ea8" />
+        <rect x="428" y="-10" width="22" height="70" rx="11" fill="#1d4ea8" />
+        <rect x="60" y="64" width="200" height="22" rx="11" fill="#ffffff" opacity="0.9" />
+        <rect x="60" y="98" width="120" height="16" rx="8" fill="#ffffff" opacity="0.5" />
+        <g id="s04-grid"></g>
+        <g id="s04-check"><g id="s04-check-in" opacity="0">
+          <circle id="s04-check-c" cx="0" cy="0" r="40" fill="#f0a030" />
+          <path id="s04-check-p" d="M-18 0 L-5 13 L20 -14" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+        </g></g>
+      </svg>
+    </div>
+
+    <div id="s04-col" class="col">
+      <div id="s04-kicker" class="kicker">{{s04.label}}</div>
+      <div id="s04-hero" class="hero">{{s04.value}}</div>
+      <div id="s04-note" class="note">{{s04.note}}</div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:s04.duration}}, V = {{t:s04.vo_local}}, VD = {{t:s04.vo_dur}};
+      // 숫자 없는 달력 칸. 글자 인식 결과에 잡음이 생기지 않도록 날짜 숫자는 그리지 않는다.
+      const ns = "http://www.w3.org/2000/svg";
+      const grid = document.getElementById("s04-grid");
+      const cells = [];
+      const offset = 2; // 첫 칸 위치
+      for (let d = 0; d < 31; d++) {
+        const idx = d + offset, col = idx % 7, row = Math.floor(idx / 7);
+        const r = document.createElementNS(ns, "rect");
+        r.setAttribute("x", 40 + col * 76); r.setAttribute("y", 176 + row * 88);
+        r.setAttribute("width", 60); r.setAttribute("height", 68); r.setAttribute("rx", 14);
+        r.setAttribute("fill", "#eef1f5");
+        r.setAttribute("id", "s04-c" + d);
+        grid.appendChild(r);
+        cells.push(r);
+      }
+      const last = cells[18];
+      const lx = parseFloat(last.getAttribute("x")) + 30, ly = parseFloat(last.getAttribute("y")) + 34;
+      document.getElementById("s04-check").setAttribute("transform", `translate(${lx} ${ly})`);
+
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s04-cal", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, 0.0);
+      tl.fromTo("#s04-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.35);
+      // 신청 가능한 날을 차례로 채운다.
+      cells.slice(0, 19).forEach((c, i) => {
+        tl.fromTo(c, { attr: { fill: "#eef1f5" } }, { attr: { fill: "#dde7fa" }, duration: 0.2, ease: "power2.out" }, 0.6 + i * 0.045);
+      });
+      tl.fromTo("#s04-check-in", { opacity: 0, scale: 0.6, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.5, ease: "expo.out" }, V + VD * 0.35);
+      tl.fromTo("#s04-hero", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, V + VD * 0.25);
+      tl.fromTo("#s04-note", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, V + VD * 0.6);
+      tl.to(["#s04-col", "#s04-cal"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, D - 0.4);
+      window.__timelines["s04"] = tl;
+    })();
+  </script>
+</template>

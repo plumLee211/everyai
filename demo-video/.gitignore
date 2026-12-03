@@ -1,0 +1,14 @@
+.venv/
+node_modules/
+.npm-cache/
+build/
+out/
+__pycache__/
+.hyperframes/
+.DS_Store
+
+# 렌더 결과물(영상·음성·자막)은 커밋하지 않는다. 배경음악 원본(assets/music/*.mp3)만 예외다.
+*.mp4
+*.mov
+*.wav
+*.srt

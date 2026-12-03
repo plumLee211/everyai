@@ -1,0 +1,42 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #b2-body { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; }
+  </style>
+  <div id="root" data-composition-id="b2" data-width="1920" data-height="1080">
+    <div id="b2-card" class="bcard">
+      <div id="b2-body" data-hold>
+        <div id="b2-kick" class="bkick"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#f4b942"/><rect x="14" y="17" width="28" height="25" rx="5" fill="#fff7e8"/><rect x="14" y="17" width="28" height="8" rx="4" fill="#13203b"/><rect x="19" y="12" width="4" height="9" rx="2" fill="#13203b"/><rect x="33" y="12" width="4" height="9" rx="2" fill="#13203b"/></svg><span>{{b2.label}}</span></div>
+        <div id="b2-hero" class="bhero">{{b2.value}}</div>
+        <div id="b2-note" class="bnote">{{b2.note}}</div>
+      </div>
+    </div>
+    <svg class="bart" id="b2-art" viewBox="0 0 560 560" aria-hidden="true">
+      <g id="b2-page">
+        <rect x="90" y="70" width="380" height="420" rx="36" fill="#fff7e8"/>
+        <rect x="90" y="70" width="380" height="120" rx="36" fill="#f4b942"/>
+        <rect x="90" y="150" width="380" height="40" fill="#f4b942"/>
+        <rect x="160" y="40" width="26" height="80" rx="13" fill="#13203b"/>
+        <rect x="374" y="40" width="26" height="80" rx="13" fill="#13203b"/>
+        <rect x="140" y="230" width="280" height="26" rx="13" fill="#e9dcc2"/>
+        <rect x="140" y="280" width="200" height="22" rx="11" fill="#e9dcc2"/>
+      </g>
+      <g id="b2-star"><path d="M280 330 L300 380 L352 384 L312 416 L326 468 L280 440 L234 468 L248 416 L208 384 L260 380 Z" fill="#f4b942"/></g>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:b2.duration}};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#b2-card", { opacity: 0, scale: 0.94, transformOrigin: "50% 50%" }, { opacity: 1, scale: 1, duration: 0.7, ease: "expo.out" }, 0.0);
+      tl.fromTo("#b2-kick", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.3);
+      tl.fromTo("#b2-hero", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, 0.6);
+      tl.fromTo("#b2-note", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, 1.3);
+      tl.fromTo("#b2-page", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "expo.out" }, 0.2);
+      tl.fromTo("#b2-star", { scale: 0.4, opacity: 0, svgOrigin: "280 400" }, { scale: 1, opacity: 1, svgOrigin: "280 400", duration: 0.6, ease: "expo.out" }, 1.0);
+      tl.to(["#b2-body", "#b2-art"], { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in" }, D - 0.35);
+      window.__timelines["b2"] = tl;
+    })();
+  </script>
+</template>

@@ -1,0 +1,26 @@
+{
+  "_note": "영상에 적은 결과 문구와 그 근거. verify_demo.py가 on_screen 문구가 빌드한 화면에 있는지, check가 근거 파일(data/evidence, 녹화 이벤트)과 맞는지 확인한다. 후보 수는 자체 제작 영상 2종을 입력 조건 6가지로 분석한 관찰 결과이며 탐지 정확도가 아니다.",
+  "claims": [
+    {"scene": 4, "on_screen": "교육 안내 영상 · 후보 2건", "check": [{"type": "count", "case": "a-e-s", "expect": 2}]},
+    {"scene": 4, "on_screen": "음성 5만 원 ↔ 자막 15,000원 · 00:26~00:31",
+     "check": [{"type": "issue", "case": "a-e-s", "kind": "VALUE_MISMATCH", "window": [26, 31], "contains": ["5만 원", "15000원"]}]},
+    {"scene": 5, "on_screen": "금액 불일치 후보에는 문구 없이 원본 확인 안내만 나옵니다",
+     "check": [{"type": "no_phrase", "case": "a-e-s", "kind": "VALUE_MISMATCH"}]},
+    {"scene": 6, "on_screen": "정상본인데 후보 6건 · 오탐 5건과 인식 불확실 1건",
+     "check": [{"type": "count", "case": "a-n-o", "expect": 6}, {"type": "kind_count", "case": "a-n-o", "kind": "OCR_UNCERTAIN", "expect": 1}]},
+    {"scene": 6, "on_screen": "비교할 음성 없음 → 판단 불가",
+     "check": [{"type": "kind_count", "case": "b-m", "kind": "NO_SPEECH_TO_COMPARE", "expect": 6}, {"type": "count", "case": "b-m", "expect": 6}]},
+    {"scene": 7, "on_screen": "수강료 불일치 · 장소의 음성 미전달", "note": "의도 오류 E3·E4가 후보로 표시",
+     "check": [{"type": "kinds", "case": "a-e-s", "expect": ["SCREEN_ONLY_INFO", "VALUE_MISMATCH"]}]},
+    {"scene": 7, "on_screen": "자막과 화면의 조건어 반전 각 1곳", "note": "의도 오류 E1·E2는 후보가 없음(위 두 건이 전부)",
+     "check": [{"type": "count", "case": "a-e-s", "expect": 2}, {"type": "injected", "ids": ["E1", "E2", "E3", "E4", "E5"]}]},
+    {"scene": 7, "on_screen": "장소 관련 후보는 정상본에도 있어",
+     "check": [{"type": "kind_count", "case": "a-n-s", "kind": "SCREEN_ONLY_INFO", "expect": 1}]},
+    {"scene": 7, "on_screen": "오탐 1건(지명 인식 오류), 글자 인식 불확실 안내 1건",
+     "check": [{"type": "count", "case": "a-n-s", "expect": 2}, {"type": "kind_count", "case": "a-n-s", "kind": "OCR_UNCERTAIN", "expect": 1}]},
+    {"scene": 7, "on_screen": "같은 후보 2건에 표현 차이 1건 추가",
+     "check": [{"type": "kinds", "case": "a-e-o", "expect": ["EXPRESSION_DIFFERENCE", "SCREEN_ONLY_INFO", "VALUE_MISMATCH"]}]},
+    {"scene": 7, "on_screen": "같은 6건과 오디오 트랙 없음 안내",
+     "check": [{"type": "kind_count", "case": "b-s", "kind": "NO_SPEECH_TO_COMPARE", "expect": 6}, {"type": "notice", "case": "b-s", "contains": "오디오 트랙이 없"}]}
+  ]
+}

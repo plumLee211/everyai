@@ -1,0 +1,211 @@
+{
+  "total": 66.599,
+  "scenes": [
+    {
+      "id": "s01",
+      "start": 0.0,
+      "duration": 7.033,
+      "voice_start": 0.7,
+      "voice_duration": {
+        "normal": 5.319,
+        "error": 5.319
+      }
+    },
+    {
+      "id": "s02",
+      "start": 7.033,
+      "duration": 8.7,
+      "voice_start": 7.733,
+      "voice_duration": {
+        "normal": 6.998,
+        "error": 6.998
+      }
+    },
+    {
+      "id": "s03",
+      "start": 15.733,
+      "duration": 5.733,
+      "voice_start": 16.433,
+      "voice_duration": {
+        "normal": 4.05,
+        "error": 4.05
+      }
+    },
+    {
+      "id": "s04",
+      "start": 21.466,
+      "duration": 5.0,
+      "voice_start": 22.166,
+      "voice_duration": {
+        "normal": 2.776,
+        "error": 2.776
+      }
+    },
+    {
+      "id": "s05",
+      "start": 26.466,
+      "duration": 6.433,
+      "voice_start": 27.166,
+      "voice_duration": {
+        "normal": 4.733,
+        "error": 4.385
+      }
+    },
+    {
+      "id": "s06",
+      "start": 32.899,
+      "duration": 5.967,
+      "voice_start": 33.599,
+      "voice_duration": {
+        "normal": 4.282,
+        "error": 3.363
+      }
+    },
+    {
+      "id": "s07",
+      "start": 38.866,
+      "duration": 7.433,
+      "voice_start": 39.566,
+      "voice_duration": {
+        "normal": 5.728,
+        "error": 5.728
+      }
+    },
+    {
+      "id": "s08",
+      "start": 46.299,
+      "duration": 9.5,
+      "voice_start": 46.999,
+      "voice_duration": {
+        "normal": 7.788,
+        "error": 7.788
+      }
+    },
+    {
+      "id": "s09",
+      "start": 55.799,
+      "duration": 10.8,
+      "voice_start": 56.499,
+      "voice_duration": {
+        "normal": 7.59,
+        "error": 7.59
+      }
+    }
+  ],
+  "lines": {
+    "normal": {
+      "n01": {
+        "wav": "out/tts/a_digital_edu/normal/n01.wav",
+        "duration_s": 5.319,
+        "tts": "새봄구 디지털배움센터에서 스마트폰 첫걸음 교실 수강생을 모집합니다.",
+        "cache": "972867880a492d23.wav"
+      },
+      "n02": {
+        "wav": "out/tts/a_digital_edu/normal/n02.wav",
+        "duration_s": 6.998,
+        "tts": "문자와 사진 보내기, 영상통화, 모바일 신분증 쓰는 법까지 차근차근 배웁니다.",
+        "cache": "25407d124287e505.wav"
+      },
+      "n03": {
+        "wav": "out/tts/a_digital_edu/normal/n03.wav",
+        "duration_s": 4.05,
+        "tts": "신청 대상은 새봄구에 사는 만 육십 세 이상 주민입니다.",
+        "cache": "5be6f08b222a7b9d.wav"
+      },
+      "n04": {
+        "wav": "out/tts/a_digital_edu/normal/n04.wav",
+        "duration_s": 2.776,
+        "tts": "신청은 십이월 십구일까지 받습니다.",
+        "cache": "4494474901f930dc.wav"
+      },
+      "n05": {
+        "wav": "out/tts/a_digital_edu/normal/n05.wav",
+        "duration_s": 4.733,
+        "tts": "수강료는 만 오천 원이고, 교재는 무료로 드립니다.",
+        "cache": "7fc3ffc4c36f580d.wav"
+      },
+      "n06": {
+        "wav": "out/tts/a_digital_edu/normal/n06.wav",
+        "duration_s": 4.282,
+        "tts": "교육 장소는 새봄구청 별관 삼 층 디지털배움실입니다.",
+        "cache": "b729ff548c2c93c5.wav"
+      },
+      "n07": {
+        "wav": "out/tts/a_digital_edu/normal/n07.wav",
+        "duration_s": 5.728,
+        "tts": "수업은 매주 화요일과 목요일, 오후 두 시부터 네 시까지 진행합니다.",
+        "cache": "5180890ff40f9131.wav"
+      },
+      "n08": {
+        "wav": "out/tts/a_digital_edu/normal/n08.wav",
+        "duration_s": 7.788,
+        "tts": "한 반은 열 명 이내로 운영하고, 강사가 한 분 한 분의 화면을 직접 보면서 차근차근 도와드립니다.",
+        "cache": "a3c9cb226d1509d8.wav"
+      },
+      "n09": {
+        "wav": "out/tts/a_digital_edu/normal/n09.wav",
+        "duration_s": 7.59,
+        "tts": "디지털이 낯선 분도 걱정 없이 시작해 보세요. 지금까지 새봄구 디지털배움센터였습니다.",
+        "cache": "fad8cf7291e42ce9.wav"
+      }
+    },
+    "error": {
+      "n01": {
+        "wav": "out/tts/a_digital_edu/error/n01.wav",
+        "duration_s": 5.319,
+        "tts": "새봄구 디지털배움센터에서 스마트폰 첫걸음 교실 수강생을 모집합니다.",
+        "cache": "972867880a492d23.wav"
+      },
+      "n02": {
+        "wav": "out/tts/a_digital_edu/error/n02.wav",
+        "duration_s": 6.998,
+        "tts": "문자와 사진 보내기, 영상통화, 모바일 신분증 쓰는 법까지 차근차근 배웁니다.",
+        "cache": "25407d124287e505.wav"
+      },
+      "n03": {
+        "wav": "out/tts/a_digital_edu/error/n03.wav",
+        "duration_s": 4.05,
+        "tts": "신청 대상은 새봄구에 사는 만 육십 세 이상 주민입니다.",
+        "cache": "5be6f08b222a7b9d.wav"
+      },
+      "n04": {
+        "wav": "out/tts/a_digital_edu/error/n04.wav",
+        "duration_s": 2.776,
+        "tts": "신청은 십이월 십구일까지 받습니다.",
+        "cache": "4494474901f930dc.wav"
+      },
+      "n05": {
+        "wav": "out/tts/a_digital_edu/error/n05.wav",
+        "duration_s": 4.385,
+        "tts": "수강료는 오만 원이고, 교재는 무료로 드립니다.",
+        "cache": "09831dfb50268424.wav"
+      },
+      "n06": {
+        "wav": "out/tts/a_digital_edu/error/n06.wav",
+        "duration_s": 3.363,
+        "tts": "교육은 가까운 곳에서 편하게 받으실 수 있습니다.",
+        "cache": "0e86373091baf6f4.wav"
+      },
+      "n07": {
+        "wav": "out/tts/a_digital_edu/error/n07.wav",
+        "duration_s": 5.728,
+        "tts": "수업은 매주 화요일과 목요일, 오후 두 시부터 네 시까지 진행합니다.",
+        "cache": "5180890ff40f9131.wav"
+      },
+      "n08": {
+        "wav": "out/tts/a_digital_edu/error/n08.wav",
+        "duration_s": 7.788,
+        "tts": "한 반은 열 명 이내로 운영하고, 강사가 한 분 한 분의 화면을 직접 보면서 차근차근 도와드립니다.",
+        "cache": "a3c9cb226d1509d8.wav"
+      },
+      "n09": {
+        "wav": "out/tts/a_digital_edu/error/n09.wav",
+        "duration_s": 7.59,
+        "tts": "디지털이 낯선 분도 걱정 없이 시작해 보세요. 지금까지 새봄구 디지털배움센터였습니다.",
+        "cache": "fad8cf7291e42ce9.wav"
+      }
+    }
+  },
+  "tts_engine": "MeloTTS KR (MIT)",
+  "speed": 1.0
+}

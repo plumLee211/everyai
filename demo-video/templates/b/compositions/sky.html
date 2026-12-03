@@ -1,0 +1,48 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #sky-grad { position: absolute; inset: 0; background: linear-gradient(180deg, #0f1a31 0%, #1d3157 62%, #2a3f68 100%); }
+    #sky-pan { position: absolute; left: 0; top: 0; width: 2600px; height: 1080px; }
+  </style>
+  <div id="root" data-composition-id="sky" data-width="1920" data-height="1080" data-layout-ignore>
+    <div id="sky-grad"></div>
+    <svg id="sky-pan" viewBox="0 0 2600 1080" aria-hidden="true">
+      <g fill="#fff7e8">
+        <circle cx="120" cy="120" r="3" opacity="0.8" /><circle cx="340" cy="210" r="2" opacity="0.6" />
+        <circle cx="560" cy="90" r="2.5" opacity="0.7" /><circle cx="820" cy="170" r="2" opacity="0.5" />
+        <circle cx="1040" cy="80" r="3" opacity="0.8" /><circle cx="1290" cy="230" r="2" opacity="0.6" />
+        <circle cx="1520" cy="120" r="2.5" opacity="0.7" /><circle cx="1760" cy="60" r="2" opacity="0.5" />
+        <circle cx="1980" cy="190" r="3" opacity="0.8" /><circle cx="2240" cy="110" r="2" opacity="0.6" />
+        <circle cx="2460" cy="220" r="2.5" opacity="0.7" /><circle cx="700" cy="300" r="1.8" opacity="0.4" />
+        <circle cx="1650" cy="320" r="1.8" opacity="0.4" /><circle cx="2380" cy="340" r="1.8" opacity="0.4" />
+      </g>
+      <defs><mask id="sky-moon-cut"><rect x="2000" y="60" width="300" height="300" fill="#fff" /><circle cx="2178" cy="196" r="70" fill="#000" /></mask></defs>
+      <circle cx="2150" cy="210" r="70" fill="#fbe3ad" mask="url(#sky-moon-cut)" />
+      <path d="M0 760 C300 730 520 790 820 770 C1160 748 1400 800 1720 780 C2040 760 2300 800 2600 776 V1080 H0 Z" fill="#0d1628" />
+      <path d="M0 640 L160 560 L300 610 L470 520 L640 600 L820 540 L1000 620 L1180 550 L1360 610 L1540 530 L1720 600 L1900 540 L2080 610 L2260 560 L2440 620 L2600 570 V780 H0 Z" fill="#17264a" />
+      <g stroke="#f4b942" stroke-width="4" stroke-linecap="round" opacity="0.5">
+        <path d="M200 860 H360" /><path d="M620 900 H700" /><path d="M980 870 H1120" />
+        <path d="M1420 910 H1500" /><path d="M1760 875 H1900" /><path d="M2200 905 H2280" />
+      </g>
+      <path d="M-20 40 Q650 230 1300 60 Q1950 230 2620 40" stroke="#3a4a6e" stroke-width="4" fill="none" />
+      <g id="sky-bulbs" fill="#f4b942">
+        <circle cx="100" cy="72" r="12" /><circle cx="260" cy="113" r="12" /><circle cx="420" cy="140" r="12" />
+        <circle cx="580" cy="152" r="12" /><circle cx="740" cy="148" r="12" /><circle cx="900" cy="130" r="12" />
+        <circle cx="1060" cy="104" r="12" /><circle cx="1220" cy="74" r="12" /><circle cx="1380" cy="74" r="12" />
+        <circle cx="1540" cy="104" r="12" /><circle cx="1700" cy="130" r="12" /><circle cx="1860" cy="148" r="12" />
+        <circle cx="2020" cy="152" r="12" /><circle cx="2180" cy="140" r="12" /><circle cx="2340" cy="113" r="12" />
+        <circle cx="2500" cy="72" r="12" />
+      </g>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      const T = {{t:total}};
+      const tl = gsap.timeline({ paused: true });
+      // 배경은 영상 내내 같은 속도로 천천히 옆으로 흐른다(장면이 바뀌어도 땅은 끊기지 않는다).
+      tl.fromTo("#sky-pan", { x: 0 }, { x: -680, duration: T, ease: "none" }, 0);
+      tl.fromTo("#sky-bulbs", { opacity: 0.35 }, { opacity: 1, duration: 2.0, ease: "power2.out" }, 0.2);
+      window.__timelines["sky"] = tl;
+    })();
+  </script>
+</template>

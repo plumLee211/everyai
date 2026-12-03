@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="assets/vendor/gsap.min.js"></script>
+    <style>
+      {{fontface}}
+      :root {
+        --night: #13203b;
+        --night-2: #1d3157;
+        --gold: #f4b942;
+        --gold-soft: #fbe3ad;
+        --cream: #fff7e8;
+        --ink: #13203b;
+        --muted: #4b5772;
+        --font: "Pretendard", sans-serif;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--night); }
+      body { word-break: keep-all; overflow-wrap: break-word; }
+      #root { font-family: var(--font); color: var(--cream); }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="{{t:total}}"
+         data-width="1920" data-height="1080">
+      <div id="sky" data-composition-id="sky" data-composition-src="compositions/sky.html" data-start="0" data-duration="{{t:total}}" data-track-index="0" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:0"></div>
+
+      <div id="b1" data-composition-id="b1" data-composition-src="compositions/b1.html" data-start="{{t:b1.start}}" data-duration="{{t:b1.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+      <div id="b2" data-composition-id="b2" data-composition-src="compositions/b2.html" data-start="{{t:b2.start}}" data-duration="{{t:b2.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+      <div id="b3" data-composition-id="b3" data-composition-src="compositions/b3.html" data-start="{{t:b3.start}}" data-duration="{{t:b3.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+      <div id="b4" data-composition-id="b4" data-composition-src="compositions/b4.html" data-start="{{t:b4.start}}" data-duration="{{t:b4.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+      <div id="b5" data-composition-id="b5" data-composition-src="compositions/b5.html" data-start="{{t:b5.start}}" data-duration="{{t:b5.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+      <div id="b6" data-composition-id="b6" data-composition-src="compositions/b6.html" data-start="{{t:b6.start}}" data-duration="{{t:b6.duration}}" data-track-index="1" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:2"></div>
+
+      <div id="chrome" data-composition-id="chrome" data-composition-src="compositions/chrome.html" data-start="0" data-duration="{{t:total}}" data-track-index="3" data-track-kind="graphics" data-width="1920" data-height="1080" style="z-index:4"></div>
+
+      {{audio}}
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>

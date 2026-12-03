@@ -1,0 +1,105 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #s02-phone-wrap { position: absolute; left: 1200px; top: 150px; width: 360px; height: 640px; }
+    #s02-phone { width: 360px; height: 640px; }
+    #s02-col { left: 840px; top: 214px; width: 920px; gap: 40px; }
+    .s02-row { display: flex; align-items: center; gap: 32px; }
+    .s02-ico { width: 104px; height: 104px; flex: none; }
+    .s02-txt { font: 700 70px/1.15 var(--font); letter-spacing: -0.03em; }
+  </style>
+  <div id="root" data-composition-id="s02" data-width="1920" data-height="1080">
+    <div id="s02-phone-wrap">
+      <svg id="s02-phone" viewBox="0 0 360 640" aria-hidden="true">
+        <rect x="0" y="0" width="360" height="640" rx="58" fill="#1b2430" />
+        <rect x="16" y="16" width="328" height="608" rx="44" fill="#ffffff" />
+        <rect x="138" y="30" width="84" height="16" rx="8" fill="#1b2430" />
+        <g id="s02-scr1">
+          <rect x="40" y="96" width="190" height="54" rx="24" fill="#eef1f5" />
+          <rect x="130" y="172" width="190" height="54" rx="24" fill="#2b66d9" />
+          <rect x="40" y="248" width="150" height="120" rx="24" fill="#dde7fa" />
+          <circle cx="88" cy="290" r="16" fill="#f0a030" />
+          <path d="M52 352 L100 306 L132 336 L156 316 L182 352 Z" fill="#2f9a6f" />
+          <rect x="150" y="392" width="170" height="54" rx="24" fill="#2b66d9" />
+          <rect x="40" y="470" width="210" height="54" rx="24" fill="#eef1f5" />
+          <rect x="40" y="560" width="280" height="40" rx="20" fill="#f3f1ec" />
+        </g>
+        <g id="s02-scr2" opacity="0">
+          <rect x="16" y="16" width="328" height="608" rx="44" fill="#2c3a4d" />
+          <circle cx="180" cy="250" r="78" fill="#f3d9bf" />
+          <path d="M102 236 C104 170 256 170 258 236 C240 200 120 200 102 236 Z" fill="#8c9aab" />
+          <path d="M70 470 C80 370 280 370 290 470 Z" fill="#2b66d9" />
+          <rect x="226" y="70" width="90" height="128" rx="18" fill="#dde7fa" />
+          <circle cx="271" cy="120" r="22" fill="#f3d9bf" />
+          <circle cx="110" cy="556" r="34" fill="#e5484d" />
+          <rect x="94" y="550" width="32" height="12" rx="6" fill="#fff" />
+          <circle cx="250" cy="556" r="34" fill="#ffffff" opacity="0.2" />
+        </g>
+        <g id="s02-scr3" opacity="0">
+          <rect x="40" y="150" width="280" height="176" rx="22" fill="#2b66d9" />
+          <rect x="62" y="176" width="78" height="96" rx="12" fill="#dde7fa" />
+          <circle cx="101" cy="210" r="20" fill="#f3d9bf" />
+          <path d="M70 268 C74 238 128 238 132 268 Z" fill="#1d4ea8" />
+          <rect x="158" y="184" width="130" height="16" rx="8" fill="#ffffff" opacity="0.9" />
+          <rect x="158" y="214" width="100" height="14" rx="7" fill="#ffffff" opacity="0.6" />
+          <rect x="158" y="240" width="116" height="14" rx="7" fill="#ffffff" opacity="0.6" />
+          <rect x="110" y="380" width="140" height="140" rx="16" fill="#eef1f5" />
+          <rect x="130" y="400" width="36" height="36" rx="4" fill="#1b2430" />
+          <rect x="194" y="400" width="36" height="36" rx="4" fill="#1b2430" />
+          <rect x="130" y="464" width="36" height="36" rx="4" fill="#1b2430" />
+          <rect x="182" y="452" width="16" height="16" fill="#1b2430" />
+          <rect x="210" y="476" width="20" height="24" fill="#1b2430" />
+        </g>
+      </svg>
+    </div>
+
+    <div id="s02-col" class="col" data-hold>
+      <div id="s02-kicker" class="kicker">{{s02.heading}}</div>
+      <div id="s02-r1" class="s02-row">
+        <svg class="s02-ico" viewBox="0 0 104 104" aria-hidden="true">
+          <circle cx="52" cy="52" r="52" fill="#dde7fa" />
+          <path d="M28 34 H76 Q80 34 80 38 V64 Q80 68 76 68 H46 L34 78 V68 H28 Q24 68 24 64 V38 Q24 34 28 34 Z" fill="#2b66d9" />
+        </svg>
+        <div class="s02-txt">{{s02.item1}}</div>
+      </div>
+      <div id="s02-r2" class="s02-row">
+        <svg class="s02-ico" viewBox="0 0 104 104" aria-hidden="true">
+          <circle cx="52" cy="52" r="52" fill="#dde7fa" />
+          <rect x="22" y="36" width="44" height="34" rx="8" fill="#2b66d9" />
+          <path d="M68 46 L84 36 V70 L68 60 Z" fill="#2b66d9" />
+        </svg>
+        <div class="s02-txt">{{s02.item2}}</div>
+      </div>
+      <div id="s02-r3" class="s02-row">
+        <svg class="s02-ico" viewBox="0 0 104 104" aria-hidden="true">
+          <circle cx="52" cy="52" r="52" fill="#dde7fa" />
+          <rect x="22" y="32" width="60" height="42" rx="8" fill="#2b66d9" />
+          <circle cx="38" cy="50" r="7" fill="#fff" />
+          <path d="M28 66 C30 58 46 58 48 66 Z" fill="#fff" />
+          <rect x="54" y="44" width="20" height="5" rx="2.5" fill="#fff" />
+          <rect x="54" y="54" width="16" height="5" rx="2.5" fill="#fff" />
+        </svg>
+        <div class="s02-txt">{{s02.item3}}</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:s02.duration}}, V = {{t:s02.vo_local}}, VD = {{t:s02.vo_dur}};
+      const tl = gsap.timeline({ paused: true });
+      // 앞 장면의 휴대폰을 같은 자리에서 이어받아 왼쪽으로 옮긴다.
+      tl.fromTo("#s02-phone-wrap", { x: 0 }, { x: -940, duration: 0.8, ease: "power2.inOut" }, 0);
+      tl.fromTo("#s02-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.5);
+      const at = [V, V + VD * 0.27, V + VD * 0.42];
+      ["#s02-r1", "#s02-r2", "#s02-r3"].forEach((sel, i) => {
+        tl.fromTo(sel, { opacity: 0, x: 24 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, at[i]);
+      });
+      tl.fromTo("#s02-scr2", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.inOut" }, at[1]);
+      tl.fromTo("#s02-scr3", { opacity: 0 }, { opacity: 1, duration: 0.3, ease: "power2.inOut" }, at[2]);
+      tl.to("#s02-scr2", { opacity: 0, duration: 0.2, ease: "power2.in" }, at[2] + 0.1);
+      tl.to(["#s02-col", "#s02-phone-wrap"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, D - 0.4);
+      window.__timelines["s02"] = tl;
+    })();
+  </script>
+</template>

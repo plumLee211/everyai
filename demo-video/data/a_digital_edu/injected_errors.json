@@ -1,0 +1,43 @@
+{
+  "_note": "오류 삽입본(error)에 의도적으로 넣은 차이의 정답. 영상 시각은 렌더 후 docs/injected_errors.md에 채워진다. verify.py는 normal과 error의 모든 데이터 차이가 여기 적힌 항목과 정확히 같은지 확인한다. expected_detection은 Video Teum 기능 정의서 기준의 예상일 뿐 실제 결과는 docs/analysis_results.md에 따로 적는다.",
+  "errors": [
+    {
+      "id": "E1", "case": 2, "scene": "s03", "kind": "조건어 반전(이상→이하)",
+      "changed": [{"channel": "subtitle", "key": "n03[1]", "normal": "만 60세 이상 주민입니다.", "error": "만 60세 이하 주민입니다."}],
+      "unchanged_channels": {"voice": "만 60세 이상", "screen": "만 60세 이상"},
+      "expected_detection": "M1 음성↔자막 CONDITION_MISMATCH (하단 자막을 화면 글자로 읽으면 M2에서도 보일 수 있음)"
+    },
+    {
+      "id": "E2", "case": 3, "scene": "s04", "kind": "날짜 조건 반전(까지→부터)",
+      "changed": [{"channel": "screen", "key": "s04.value", "normal": "12월 19일까지", "error": "12월 19일부터"}],
+      "unchanged_channels": {"voice": "12월 19일까지", "subtitle": "12월 19일까지"},
+      "expected_detection": "M2 화면↔음성. 날짜 값은 같고 조건어만 다르므로 값 비교만으로는 놓칠 수 있음"
+    },
+    {
+      "id": "E3", "case": 4, "scene": "s05", "kind": "금액 불일치(15,000원↔50,000원)",
+      "changed": [{"channel": "voice", "key": "n05", "normal": "수강료는 15,000원이고, 교재는 무료로 드립니다.", "error": "수강료는 50,000원이고, 교재는 무료로 드립니다."}],
+      "unchanged_channels": {"screen": "15,000원", "subtitle": "15,000원"},
+      "expected_detection": "M1 VALUE_MISMATCH, M2 화면 값이 음성과 다름"
+    },
+    {
+      "id": "E4", "case": 5, "scene": "s06", "kind": "화면에만 있는 장소 정보",
+      "changed": [
+        {"channel": "voice", "key": "n06", "normal": "교육 장소는 새봄구청 별관 3층 디지털배움실입니다.", "error": "교육은 가까운 곳에서 편하게 받으실 수 있습니다."},
+        {"channel": "subtitle", "key": "n06", "normal": "교육 장소는 새봄구청 별관 3층 / 디지털배움실입니다.", "error": "교육은 가까운 곳에서 / 편하게 받으실 수 있습니다."}
+      ],
+      "unchanged_channels": {"screen": "새봄구청 별관 3층 / 디지털배움실"},
+      "expected_detection": "M2 화면 정보가 음성에 없음. 장소명은 핵심 정보 11종에 없을 수 있어 '3층' 같은 수치로만 잡히거나 놓칠 수 있음"
+    },
+    {
+      "id": "E5", "case": 6, "scene": "s07", "kind": "음성에만 있는 시간 정보",
+      "changed": [{"channel": "screen", "key": "s07.time", "normal": "오후 2시 ~ 4시", "error": ""}],
+      "unchanged_channels": {"voice": "오후 2시부터 4시까지", "subtitle": "오후 2시부터 4시까지"},
+      "expected_detection": "범위 밖일 가능성이 큼: M2는 화면→음성 방향만 확인한다. 음성에만 있고 자막에도 있으면 접근성 문제는 아니지만 화면 안내 누락 사례로 기록"
+    }
+  ],
+  "controls": [
+    {"case": 1, "scene": "s01, s02", "kind": "정상 전달", "expect": "검수 후보 없음"},
+    {"case": 7, "scene": "s08", "kind": "의미를 보존한 요약 자막", "expect": "검수 후보 없음(값 10명 일치). 표현 차이로 오탐이 나오면 그대로 기록"},
+    {"case": 8, "scene": "s09", "kind": "정상 종료 안내", "expect": "검수 후보 없음"}
+  ]
+}

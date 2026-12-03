@@ -1,0 +1,16 @@
+      #root { position: absolute; inset: 0; font-family: var(--font); color: var(--ink); word-break: keep-all; }
+      .kicker {
+        display: inline-flex; align-items: center; gap: 14px;
+        padding: 12px 30px; border-radius: 999px;
+        background: var(--primary-soft); color: var(--primary-deep);
+        font: 700 40px/1.2 var(--font); letter-spacing: -0.01em;
+      }
+      .hero { font: 800 128px/1.1 var(--font); letter-spacing: -0.035em; color: var(--ink); }
+      .hero-m { font: 800 100px/1.12 var(--font); letter-spacing: -0.03em; color: var(--ink); }
+      .note { font: 500 46px/1.4 var(--font); color: var(--muted); letter-spacing: -0.01em; }
+      .hl { background: linear-gradient(transparent 64%, var(--accent-soft) 64%); padding: 0 6px; }
+      .col { position: absolute; display: flex; flex-direction: column; align-items: flex-start; gap: 36px; }
+      .card {
+        position: absolute; background: var(--card); border-radius: 40px;
+        box-shadow: 0 2px 0 rgba(27, 36, 48, 0.04), 0 24px 60px rgba(27, 36, 48, 0.08);
+      }

@@ -1,0 +1,40 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #b4-body { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; }
+  </style>
+  <div id="root" data-composition-id="b4" data-width="1920" data-height="1080">
+    <div id="b4-card" class="bcard">
+      <div id="b4-body" data-hold>
+        <div id="b4-kick" class="bkick"><svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="28" fill="#f4b942"/><path d="M13 20 H43 V25 A3.5 3.5 0 0 0 43 32 V37 H13 V32 A3.5 3.5 0 0 0 13 25 Z" fill="#13203b"/><path d="M33 21 V36" stroke="#f4b942" stroke-width="2" stroke-dasharray="3 3"/></svg><span>{{b4.label}}</span></div>
+        <div id="b4-hero" class="bhero">{{b4.value}}</div>
+        <div id="b4-note" class="bnote">{{b4.note}}</div>
+      </div>
+    </div>
+    <svg class="bart" id="b4-art" viewBox="0 0 560 560" aria-hidden="true">
+      <g id="b4-ticket" transform="rotate(-8 280 280)">
+        <path d="M60 170 H500 V245 A35 35 0 0 0 500 315 V390 H60 V315 A35 35 0 0 0 60 245 Z" fill="#f4b942"/>
+        <path d="M370 180 V380" stroke="#13203b" stroke-width="5" stroke-dasharray="14 12" opacity="0.5"/>
+        <rect x="110" y="215" width="200" height="26" rx="13" fill="#13203b" opacity="0.85"/>
+        <rect x="110" y="262" width="150" height="20" rx="10" fill="#13203b" opacity="0.4"/>
+        <rect x="110" y="300" width="180" height="20" rx="10" fill="#13203b" opacity="0.4"/>
+        <circle cx="435" cy="280" r="36" fill="#fff7e8"/>
+        <path d="M435 258 L441 274 L458 275 L445 286 L449 302 L435 293 L421 302 L425 286 L412 275 L429 274 Z" fill="#f4b942"/>
+      </g>
+    </svg>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:b4.duration}};
+      const tl = gsap.timeline({ paused: true });
+      // 카드는 앞 장면과 같은 자리에 그대로 있고 안의 글자만 바뀐다.
+      tl.fromTo("#b4-kick", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.3);
+      tl.fromTo("#b4-hero", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, 0.6);
+      tl.fromTo("#b4-note", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, 1.3);
+      tl.fromTo("#b4-art", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.8, ease: "expo.out" }, 0.2);
+      tl.to(["#b4-body", "#b4-art"], { opacity: 0, filter: "blur(8px)", duration: 0.22, ease: "power3.in" }, D - 0.35);
+      window.__timelines["b4"] = tl;
+    })();
+  </script>
+</template>

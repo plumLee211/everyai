@@ -1,0 +1,77 @@
+<template>
+  <style>
+{{fontface}}
+{{scene_css}}
+    #s03-col { left: 180px; top: 236px; width: 880px; gap: 30px; }
+    #s03-hero-wrap { position: relative; padding-bottom: 18px; }
+    #s03-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; border-radius: 11px; background: var(--accent); transform-origin: 0 50%; }
+    #s03-hero { position: relative; }
+    #s03-note-row { display: flex; align-items: center; gap: 18px; }
+    #s03-home { width: 60px; height: 60px; }
+    #s03-card { left: 1090px; top: 150px; width: 660px; height: 640px; overflow: hidden; }
+    #s03-people { position: absolute; left: 0; top: 0; width: 660px; height: 640px; }
+  </style>
+  <div id="root" data-composition-id="s03" data-width="1920" data-height="1080">
+    <div id="s03-card" class="card">
+      <svg id="s03-people" viewBox="0 0 660 640" aria-hidden="true">
+        <rect x="0" y="0" width="660" height="640" fill="#eef3fd" />
+        <circle cx="520" cy="130" r="56" fill="#fde9c8" />
+        <rect x="0" y="520" width="660" height="120" fill="#dde7fa" />
+        <g id="s03-p1">
+          <path d="M120 560 C120 440 300 440 300 560 Z" fill="#2b66d9" />
+          <rect x="196" y="380" width="28" height="40" fill="#f3d9bf" />
+          <circle cx="210" cy="340" r="64" fill="#f3d9bf" />
+          <path d="M146 336 C146 266 274 266 274 336 C262 300 160 300 146 336 Z" fill="#c9ced6" />
+          <circle cx="210" cy="268" r="26" fill="#c9ced6" />
+          <circle cx="186" cy="346" r="15" fill="none" stroke="#1b2430" stroke-width="4" />
+          <circle cx="234" cy="346" r="15" fill="none" stroke="#1b2430" stroke-width="4" />
+          <path d="M201 346 H219" stroke="#1b2430" stroke-width="4" />
+          <path d="M196 378 Q210 388 224 378" stroke="#b5714a" stroke-width="4" fill="none" stroke-linecap="round" />
+          <rect x="250" y="452" width="44" height="74" rx="8" fill="#1b2430" />
+          <rect x="255" y="458" width="34" height="58" rx="5" fill="#9fc0ff" />
+          <path d="M236 500 Q262 470 276 492" stroke="#f3d9bf" stroke-width="20" fill="none" stroke-linecap="round" />
+        </g>
+        <g id="s03-p2">
+          <path d="M350 560 C350 430 540 430 540 560 Z" fill="#f0a030" />
+          <rect x="431" y="372" width="28" height="40" fill="#efcfae" />
+          <circle cx="445" cy="330" r="66" fill="#efcfae" />
+          <path d="M379 320 C382 262 508 262 511 320 C496 296 394 296 379 320 Z" fill="#9aa3af" />
+          <circle cx="423" cy="336" r="6" fill="#1b2430" />
+          <circle cx="467" cy="336" r="6" fill="#1b2430" />
+          <path d="M428 368 Q445 380 462 368" stroke="#b5714a" stroke-width="4" fill="none" stroke-linecap="round" />
+          <path d="M410 310 Q423 302 436 310 M454 310 Q467 302 480 310" stroke="#ffffff" stroke-width="5" fill="none" stroke-linecap="round" />
+        </g>
+      </svg>
+    </div>
+
+    <div id="s03-col" class="col">
+      <div id="s03-kicker" class="kicker">{{s03.label}}</div>
+      <div id="s03-hero-wrap">
+        <div id="s03-bar"></div>
+        <div id="s03-hero" class="hero">{{s03.value}}</div>
+      </div>
+      <div id="s03-note-row">
+        <svg id="s03-home" viewBox="0 0 60 60" aria-hidden="true">
+          <circle cx="30" cy="30" r="30" fill="#dde7fa" />
+          <path d="M16 30 L30 18 L44 30 V44 H34 V35 H26 V44 H16 Z" fill="#2b66d9" />
+        </svg>
+        <div id="s03-note" class="note">{{s03.note}}</div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function () {
+      const D = {{t:s03.duration}}, V = {{t:s03.vo_local}}, VD = {{t:s03.vo_dur}};
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#s03-card", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.9, ease: "expo.out" }, 0.0);
+      tl.fromTo("#s03-p1", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "expo.out" }, 0.3);
+      tl.fromTo("#s03-p2", { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.7, ease: "expo.out" }, 0.45);
+      tl.fromTo("#s03-kicker", { opacity: 0, filter: "blur(8px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.25, ease: "power4.out" }, 0.3);
+      tl.fromTo("#s03-note-row", { opacity: 0, x: -16 }, { opacity: 1, x: 0, duration: 0.55, ease: "expo.out" }, V + VD * 0.25);
+      tl.fromTo("#s03-hero", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.3, ease: "power4.out" }, V + VD * 0.48);
+      tl.fromTo("#s03-bar", { scaleX: 0 }, { scaleX: 1, duration: 0.6, ease: "expo.out" }, V + VD * 0.48 + 0.2);
+      tl.to(["#s03-col", "#s03-card"], { opacity: 0, filter: "blur(8px)", duration: 0.25, ease: "power3.in" }, D - 0.4);
+      window.__timelines["s03"] = tl;
+    })();
+  </script>
+</template>

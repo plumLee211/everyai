@@ -1,0 +1,22 @@
+<template>
+  <style>
+{{fontface}}
+    #root { position: absolute; inset: 0; }
+    #bbadge {
+      position: absolute; right: 96px; top: 70px;
+      padding: 10px 24px; border-radius: 999px;
+      background: rgba(255, 247, 232, 0.92);
+      font: 600 30px/1.2 var(--font); color: #4b5772; letter-spacing: -0.01em;
+    }
+  </style>
+  <div id="root" data-composition-id="chrome" data-width="1920" data-height="1080">
+    <div id="bbadge">{{global.badge}}</div>
+  </div>
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+      tl.fromTo("#bbadge", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0.2);
+      window.__timelines["chrome"] = tl;
+    })();
+  </script>
+</template>
