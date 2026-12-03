@@ -1,0 +1,11 @@
+# 한국어 TTS(MeloTTS) 환경. Python 3.11.
+#   uv venv -p 3.11 .venv && uv pip install -p .venv/bin/python -r requirements-tts.txt
+#   .venv/bin/python -m unidic download
+#   uv pip uninstall -p .venv/bin/python mecab-python3 python-mecab-ko
+#   uv pip install -p .venv/bin/python python-mecab-ko==1.3.7
+# MeloTTS가 함께 설치하는 mecab-python3(일본어)는 macOS처럼 대소문자를 구분하지 않는 파일 시스템에서
+# 한국어용 python-mecab-ko와 폴더가 겹쳐 둘 다 깨진다. 그래서 위처럼 지우고 한국어용만 다시 설치한다.
+# scripts/tts.py는 MeloTTS가 import할 때 찾는 일본어 MeCab을 빈 모듈로 막는다.
+melotts @ git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a
+python-mecab-ko==1.3.7
+setuptools==69.5.1  # librosa가 pkg_resources를 쓴다(70 이상에서 빠짐)
